@@ -1,0 +1,2322 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام إدارة المخزون والمبيعات والأرباح — تخزين GitHub دائم</title>
+  
+  <!-- خطوط عربية عصرية (Cairo & Tajawal) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- أيقونات Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- الحفظ المشترك يتم عبر GitHub Contents API: ملف JSON واحد داخل مستودع خاص — دائم، بدون حد أيام وبدون تجديد. -->
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            charcoal: {
+              DEFAULT: '#181B20',
+              light: '#232830',
+              dark: '#101216',
+            },
+            royal: {
+              DEFAULT: '#9B1B30',
+              hover: '#B82039',
+              light: '#FDF2F4',
+              border: '#F5C2CB',
+            }
+          },
+          fontFamily: {
+            cairo: ['Cairo', 'sans-serif'],
+            tajawal: ['Tajawal', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: 'Cairo', 'Tajawal', sans-serif;
+      background-color: #F4F6F9;
+      color: #181B20;
+    }
+    
+    /* تخصيص شريط التمرير */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #9B1B30;
+    }
+
+    /* حركات ناعمة للتنقل */
+    .tab-content {
+      animation: fadeIn 0.25s ease-in-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* شريط التنبيهات المنبثقة (Toast) */
+    #toast-container {
+      position: fixed;
+      bottom: 24px;
+      left: 24px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .toast {
+      animation: slideInLeft 0.3s ease forwards;
+    }
+    @keyframes slideInLeft {
+      from { opacity: 0; transform: translateX(-30px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- الشريط العلوي (Header) -->
+  <header class="bg-charcoal text-white shadow-lg sticky top-0 z-40 border-b-2 border-royal">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center justify-between py-3.5 gap-3">
+        <!-- الشعار والعنوان -->
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-royal flex items-center justify-center shadow-md">
+            <i class="fa-solid fa-boxes-stacked text-xl text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">نظام الإدارة الذكي</h1>
+            <p class="text-xs text-gray-400">المخزون • المبيعات • الأرباح • المصروفات</p>
+          </div>
+        </div>
+
+        <!-- إعداد العملة وحالة الحفظ -->
+        <div class="flex items-center gap-3">
+          <div class="flex items-center bg-charcoal-light px-3 py-1.5 rounded-lg border border-gray-700 text-xs sm:text-sm">
+            <span class="text-gray-400 ml-2">العملة:</span>
+            <select id="currency-select" onchange="changeCurrency(this.value)" class="bg-transparent text-white font-bold focus:outline-none cursor-pointer">
+              <option value="د.ع" class="bg-charcoal text-white">دينار عراقي (د.ع)</option>
+              <option value="$" class="bg-charcoal text-white">دولار أمريكي ($)</option>
+              <option value="ر.س" class="bg-charcoal text-white">ريال سعودي (ر.س)</option>
+              <option value="د.إ" class="bg-charcoal text-white">درهم إماراتي (د.إ)</option>
+              <option value="ج.م" class="bg-charcoal text-white">جنيه مصري (ج.م)</option>
+            </select>
+          </div>
+
+          <span id="header-cloud-badge" class="hidden md:inline-flex items-center gap-1.5 text-xs bg-slate-800 text-gray-300 border border-gray-700 px-3 py-1.5 rounded-lg">
+            <i class="fa-solid fa-cloud"></i> <span id="header-cloud-badge-text">وضع محلي</span>
+          </span>
+          <span class="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-950/60 text-emerald-400 border border-emerald-800/60 px-3 py-1.5 rounded-lg">
+            <i class="fa-solid fa-circle-check"></i> حفظ تلقائي نشط
+          </span>
+        </div>
+      </div>
+
+      <!-- شريط التبويبات -->
+      <nav class="flex overflow-x-auto gap-1 sm:gap-2 pb-0 pt-1 no-scrollbar" id="main-nav">
+        <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn active flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-4 border-royal text-white whitespace-nowrap transition-all">
+          <i class="fa-solid fa-chart-pie text-royal"></i> لوحة المتابعة
+        </button>
+        <button onclick="switchTab('pos')" data-tab="pos" class="nav-btn flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-4 border-transparent text-gray-400 hover:text-white whitespace-nowrap transition-all">
+          <i class="fa-solid fa-cash-register"></i> نقطة البيع والمبيعات
+        </button>
+        <button onclick="switchTab('inventory')" data-tab="inventory" class="nav-btn flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-4 border-transparent text-gray-400 hover:text-white whitespace-nowrap transition-all">
+          <i class="fa-solid fa-warehouse"></i> المخزون والأيتمات
+          <span id="nav-low-stock-badge" class="hidden bg-royal text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+        <button onclick="switchTab('expenses')" data-tab="expenses" class="nav-btn flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-4 border-transparent text-gray-400 hover:text-white whitespace-nowrap transition-all">
+          <i class="fa-solid fa-receipt"></i> المصروفات
+        </button>
+        <button onclick="switchTab('backup')" data-tab="backup" class="nav-btn flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-4 border-transparent text-gray-400 hover:text-white whitespace-nowrap transition-all">
+          <i class="fa-solid fa-database"></i> التصدير والنسخ الاحتياطي
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- المحتوى الرئيسي -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ==================== 1. تبويب لوحة المتابعة (DASHBOARD) ==================== -->
+    <section id="tab-dashboard" class="tab-content space-y-6">
+      
+      <!-- بطاقات الإحصائيات الخمسة -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <!-- رأس مال المخزون الحالي -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-200/80 hover:shadow-md transition">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-bold text-gray-500">رأس مال المخزون الحالي</span>
+            <div class="w-9 h-9 rounded-lg bg-slate-100 text-charcoal flex items-center justify-center">
+              <i class="fa-solid fa-boxes-packing"></i>
+            </div>
+          </div>
+          <div class="text-xl font-extrabold text-charcoal" id="stat-capital">0</div>
+          <p class="text-[11px] text-gray-400 mt-1">قيمة البضاعة المتبقية بسعر الشراء</p>
+        </div>
+
+        <!-- إجمالي المبيعات -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-200/80 hover:shadow-md transition">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-bold text-gray-500">إجمالي المبيعات</span>
+            <div class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <i class="fa-solid fa-sack-dollar"></i>
+            </div>
+          </div>
+          <div class="text-xl font-extrabold text-blue-700" id="stat-revenue">0</div>
+          <p class="text-[11px] text-gray-400 mt-1" id="stat-sales-count">0 عملية بيع مسجلة</p>
+        </div>
+
+        <!-- إجمالي أرباح المبيعات -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-200/80 hover:shadow-md transition">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-bold text-gray-500">أرباح المبيعات (الإجمالي)</span>
+            <div class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <i class="fa-solid fa-arrow-trend-up"></i>
+            </div>
+          </div>
+          <div class="text-xl font-extrabold text-emerald-600" id="stat-gross-profit">0</div>
+          <p class="text-[11px] text-gray-400 mt-1">قبل خصم المصروفات التشغيلية</p>
+        </div>
+
+        <!-- إجمالي المصروفات -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-200/80 hover:shadow-md transition">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-bold text-gray-500">إجمالي المصروفات</span>
+            <div class="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <i class="fa-solid fa-file-invoice-dollar"></i>
+            </div>
+          </div>
+          <div class="text-xl font-extrabold text-amber-600" id="stat-expenses">0</div>
+          <p class="text-[11px] text-gray-400 mt-1">إعلانات، توصيل، تغليف، وغيرها</p>
+        </div>
+
+        <!-- صافي الربح النهائي -->
+        <div class="bg-gradient-to-br from-charcoal to-charcoal-light text-white rounded-2xl p-5 shadow-md border-b-4 border-royal">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-bold text-gray-300">صافي الربح النهائي</span>
+            <div class="w-9 h-9 rounded-lg bg-royal text-white flex items-center justify-center shadow">
+              <i class="fa-solid fa-crown"></i>
+            </div>
+          </div>
+          <div class="text-2xl font-extrabold text-white" id="stat-net-profit">0</div>
+          <p class="text-[11px] text-gray-300 mt-1">الربح الحقيقي بعد كل المصروفات</p>
+        </div>
+      </div>
+
+      <!-- صف التفاصيل: تنبيهات النواقص + الأكثر مبيعاً وربحاً -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- تنبيهات نواقص المخزون -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden flex flex-col">
+          <div class="px-5 py-4 bg-royal-light border-b border-royal-border flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <i class="fa-solid fa-triangle-exclamation text-royal text-lg"></i>
+              <h2 class="font-bold text-charcoal">تنبيهات نواقص المخزون (5 قطع أو أقل)</h2>
+            </div>
+            <button onclick="switchTab('inventory')" class="text-xs font-bold text-royal hover:underline">إدارة المخزون ←</button>
+          </div>
+          <div class="p-5 flex-grow" id="dashboard-low-stock-list">
+            <!-- يتم التعبئة برمجياً -->
+          </div>
+        </div>
+
+        <!-- الأكثر مبيعاً وربحاً -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden flex flex-col">
+          <div class="px-5 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <i class="fa-solid fa-trophy text-amber-500 text-lg"></i>
+              <h2 class="font-bold text-charcoal">أفضل الأيتمات أداءً (الأعلى ربحاً)</h2>
+            </div>
+            <button onclick="switchTab('pos')" class="text-xs font-bold text-charcoal hover:text-royal">تسجيل بيعة ←</button>
+          </div>
+          <div class="p-5 flex-grow" id="dashboard-top-items-list">
+            <!-- يتم التعبئة برمجياً -->
+          </div>
+        </div>
+
+      </div>
+
+      <!-- آخر 5 عمليات بيع -->
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden">
+        <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+          <h2 class="font-bold text-charcoal flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-royal"></i> أحدث عمليات البيع المسجلة
+          </h2>
+          <button onclick="switchTab('pos')" class="text-xs font-bold text-royal hover:underline">عرض السجل الكامل</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-gray-50 text-gray-600 font-bold border-b">
+              <tr>
+                <th class="py-3 px-4">التاريخ</th>
+                <th class="py-3 px-4">الأيتم</th>
+                <th class="py-3 px-4">الكمية</th>
+                <th class="py-3 px-4">سعر البيع الفعلي</th>
+                <th class="py-3 px-4">الإجمالي</th>
+                <th class="py-3 px-4">صافي الربح</th>
+              </tr>
+            </thead>
+            <tbody id="dashboard-recent-sales" class="divide-y divide-gray-100">
+              <!-- يتم التعبئة برمجياً -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== 2. تبويب نقطة البيع وسجل المبيعات (POS & SALES) ==================== -->
+    <section id="tab-pos" class="tab-content hidden space-y-6">
+      
+      <!-- نموذج تسجيل عملية بيع جديدة -->
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden">
+        <div class="bg-charcoal text-white px-6 py-4 flex items-center justify-between border-b-2 border-royal">
+          <div class="flex items-center gap-2.5">
+            <i class="fa-solid fa-cart-plus text-royal text-lg"></i>
+            <h2 class="font-bold text-base sm:text-lg">تسجيل عملية بيع جديدة (مع إمكانية التخفيض / السعر الخاص)</h2>
+          </div>
+        </div>
+
+        <form id="sale-form" onsubmit="handleSaleSubmit(event)" class="p-6 space-y-5">
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            
+            <!-- اختيار الأيتم -->
+            <div class="lg:col-span-2">
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">اختر الأيتم من المخزون *</label>
+              <select id="sale-item-select" required onchange="onSaleItemChange()" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:border-royal focus:ring-2 focus:ring-royal/20 bg-white">
+                <option value="">-- اختر الأيتم --</option>
+              </select>
+            </div>
+
+            <!-- الكمية المباعة -->
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">الكمية المباعة *</label>
+              <input type="number" id="sale-qty" min="1" value="1" required oninput="calculateSalePreview()" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-royal focus:ring-2 focus:ring-royal/20" />
+              <span id="sale-stock-hint" class="text-[11px] text-gray-500 mt-1 block">المتوفر بالمخزن: -</span>
+            </div>
+
+            <!-- سعر البيع الفعلي (قابل للتعديل للتخفيض) -->
+            <div>
+              <label class="block text-xs font-bold text-royal mb-1.5 flex items-center justify-between">
+                <span>سعر البيع الفعلي للقطعة *</span>
+                <span class="text-[10px] bg-royal-light text-royal px-1.5 py-0.5 rounded">قابل للتخفيض</span>
+              </label>
+              <input type="number" id="sale-actual-price" min="0" step="any" required oninput="calculateSalePreview()" placeholder="السعر الفعلي" class="w-full rounded-xl border-2 border-royal/40 bg-royal-light/20 px-3.5 py-2.5 text-sm font-extrabold text-charcoal focus:outline-none focus:border-royal" />
+              <span id="sale-default-price-hint" class="text-[11px] text-gray-500 mt-1 block">السعر الرسمي: -</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- اسم الزبون / ملاحظات -->
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">اسم الزبون أو ملاحظات (اختياري)</label>
+              <input type="text" id="sale-note" placeholder="مثال: زبون إنستغرام / خصم خاص" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-royal" />
+            </div>
+
+            <!-- تاريخ البيع -->
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">تاريخ البيع</label>
+              <input type="date" id="sale-date" required class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-royal" />
+            </div>
+
+            <!-- معاينة فورية للربح والتخفيض قبل الحفظ -->
+            <div class="bg-gray-50 rounded-xl p-3 border border-gray-200 flex flex-col justify-center">
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-500">إجمالي الفاتورة:</span>
+                <span class="font-extrabold text-charcoal" id="preview-total">0</span>
+              </div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-gray-500">قيمة التخفيض الممنوح:</span>
+                <span class="font-bold text-amber-600" id="preview-discount">0</span>
+              </div>
+              <div class="flex justify-between text-xs pt-1 border-t border-gray-200">
+                <span class="font-bold text-gray-700">ربح هذه العملية:</span>
+                <span class="font-extrabold text-emerald-600" id="preview-profit">0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <button type="submit" class="bg-royal hover:bg-royal-hover text-white font-bold px-6 py-3 rounded-xl shadow-md hover:shadow-lg transition flex items-center gap-2">
+              <i class="fa-solid fa-check-circle"></i> تأكيد وحفظ عملية البيع
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- جدول سجل المبيعات -->
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
+          <h3 class="font-bold text-charcoal text-base flex items-center gap-2">
+            <i class="fa-solid fa-list-check text-royal"></i> سجل المبيعات التفصيلي
+          </h3>
+          <div class="relative w-full sm:w-64">
+            <input type="text" id="sales-search" oninput="renderSalesTable()" placeholder="بحث باسم الأيتم أو الزبون..." class="w-full rounded-xl border border-gray-300 pr-9 pl-3 py-2 text-xs focus:outline-none focus:border-royal" />
+            <i class="fa-solid fa-search text-gray-400 absolute right-3 top-2.5 text-xs"></i>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-gray-50 text-gray-700 font-bold border-b">
+              <tr>
+                <th class="py-3.5 px-4">التاريخ</th>
+                <th class="py-3.5 px-4">الأيتم</th>
+                <th class="py-3.5 px-4">الكمية</th>
+                <th class="py-3.5 px-4">السعر الرسمي</th>
+                <th class="py-3.5 px-4">السعر الفعلي</th>
+                <th class="py-3.5 px-4">التخفيض</th>
+                <th class="py-3.5 px-4">الإجمالي</th>
+                <th class="py-3.5 px-4">صافي الربح</th>
+                <th class="py-3.5 px-4">ملاحظات</th>
+                <th class="py-3.5 px-4">أضافها</th>
+                <th class="py-3.5 px-4 text-center">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="sales-table-body" class="divide-y divide-gray-100">
+              <!-- يتم التعبئة برمجياً -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== 3. تبويب إدارة المخزون والأيتمات (INVENTORY) ==================== -->
+    <section id="tab-inventory" class="tab-content hidden space-y-6">
+      
+      <!-- نموذج إضافة أيتم جديد -->
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden">
+        <div class="bg-charcoal text-white px-6 py-4 flex items-center justify-between border-b-2 border-royal">
+          <div class="flex items-center gap-2.5">
+            <i class="fa-solid fa-plus-circle text-royal text-lg"></i>
+            <h2 class="font-bold text-base sm:text-lg">إضافة أيتم جديد للمخزون</h2>
+          </div>
+        </div>
+
+        <form id="item-form" onsubmit="handleAddItem(event)" class="p-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">كود الأيتم (اختياري)</label>
+              <input type="text" id="item-code" placeholder="مثال: ITM-01" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-royal" />
+            </div>
+
+            <div class="lg:col-span-1">
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">اسم الأيتم *</label>
+              <input type="text" id="item-name" required placeholder="اسم المنتج" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:border-royal" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">سعر الشراء (التكلفة) *</label>
+              <input type="number" id="item-buy-price" min="0" step="any" required placeholder="0" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-royal" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">سعر البيع الافتراضي *</label>
+              <input type="number" id="item-sell-price" min="0" step="any" required placeholder="0" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-royal" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">الكمية الأولية *</label>
+              <input type="number" id="item-qty" min="0" required placeholder="0" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-royal" />
+            </div>
+          </div>
+
+          <div class="flex justify-end mt-5">
+            <button type="submit" class="bg-charcoal hover:bg-royal text-white font-bold px-6 py-2.5 rounded-xl shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i> إضافة الأيتم للمخزون
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- جدول المخزون والأيتمات -->
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <h3 class="font-bold text-charcoal text-base">قائمة الأيتمات والمخزون</h3>
+            <span id="inventory-count-badge" class="bg-gray-100 text-gray-700 text-xs font-bold px-2.5 py-1 rounded-full">0 أيتم</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <select id="inventory-filter" onchange="renderInventoryTable()" class="rounded-xl border border-gray-300 px-3 py-2 text-xs font-semibold focus:outline-none focus:border-royal">
+              <option value="all">كل الحالات</option>
+              <option value="available">متوفر</option>
+              <option value="low">كمية قليلة (≤ 5)</option>
+              <option value="out">نفد المخزون (0)</option>
+              <option value="archived">مؤرشف</option>
+            </select>
+
+            <div class="relative flex-grow sm:w-64">
+              <input type="text" id="inventory-search" oninput="renderInventoryTable()" placeholder="ابحث بالاسم أو الكود..." class="w-full rounded-xl border border-gray-300 pr-9 pl-3 py-2 text-xs focus:outline-none focus:border-royal" />
+              <i class="fa-solid fa-search text-gray-400 absolute right-3 top-2.5 text-xs"></i>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-gray-50 text-gray-700 font-bold border-b">
+              <tr>
+                <th class="py-3.5 px-4">الكود</th>
+                <th class="py-3.5 px-4">اسم الأيتم</th>
+                <th class="py-3.5 px-4">سعر الشراء</th>
+                <th class="py-3.5 px-4">سعر البيع</th>
+                <th class="py-3.5 px-4">ربح القطعة</th>
+                <th class="py-3.5 px-4 text-center">المشتراة</th>
+                <th class="py-3.5 px-4 text-center">المباعة</th>
+                <th class="py-3.5 px-4 text-center">المتبقية</th>
+                <th class="py-3.5 px-4">الحالة</th>
+                <th class="py-3.5 px-4">إجمالي أرباحه</th>
+                <th class="py-3.5 px-4 text-center">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="inventory-table-body" class="divide-y divide-gray-100">
+              <!-- يتم التعبئة برمجياً -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== 4. تبويب المصروفات (EXPENSES) ==================== -->
+    <section id="tab-expenses" class="tab-content hidden space-y-6">
+      
+      <!-- نموذج إضافة مصروف -->
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden">
+        <div class="bg-charcoal text-white px-6 py-4 flex items-center justify-between border-b-2 border-royal">
+          <div class="flex items-center gap-2.5">
+            <i class="fa-solid fa-money-bill-transfer text-royal text-lg"></i>
+            <h2 class="font-bold text-base sm:text-lg">تسجيل مصروف تشغيل جديد</h2>
+          </div>
+        </div>
+
+        <form id="expense-form" onsubmit="handleAddExpense(event)" class="p-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">التصنيف *</label>
+              <select id="expense-category" required class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:border-royal bg-white">
+                <option value="إعلانات وتسويق">إعلانات وتسويق (سبونسر)</option>
+                <option value="توصيل وشحن">توصيل وشحن طلبات</option>
+                <option value="تغليف ومطبوعات">تغليف ومطبوعات</option>
+                <option value="شحن دولي وكمرك">شحن دولي وكمرك</option>
+                <option value="إيجار وفواتير">إيجار وفواتير</option>
+                <option value="مصروفات أخرى">مصروفات أخرى</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">الوصف / البيان *</label>
+              <input type="text" id="expense-desc" required placeholder="مثال: تمويل حملة انستغرام" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-royal" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">المبلغ *</label>
+              <input type="number" id="expense-amount" min="0" step="any" required placeholder="0" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-royal" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">التاريخ *</label>
+              <input type="date" id="expense-date" required class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-royal" />
+            </div>
+          </div>
+
+          <div class="flex justify-end mt-5">
+            <button type="submit" class="bg-royal hover:bg-royal-hover text-white font-bold px-6 py-2.5 rounded-xl shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-plus"></i> تسجيل المصروف
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- جدول المصروفات -->
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+          <h3 class="font-bold text-charcoal text-base">سجل المصروفات التشغيلية</h3>
+          <div class="text-sm font-bold text-amber-700 bg-amber-50 px-3 py-1 rounded-lg border border-amber-200">
+            الإجمالي: <span id="expenses-table-total">0</span>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right">
+            <thead class="bg-gray-50 text-gray-700 font-bold border-b">
+              <tr>
+                <th class="py-3.5 px-4">التاريخ</th>
+                <th class="py-3.5 px-4">التصنيف</th>
+                <th class="py-3.5 px-4">الوصف</th>
+                <th class="py-3.5 px-4">المبلغ</th>
+                <th class="py-3.5 px-4">أضافها</th>
+                <th class="py-3.5 px-4 text-center">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="expenses-table-body" class="divide-y divide-gray-100">
+              <!-- يتم التعبئة برمجياً -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== 5. تبويب التصدير والنسخ الاحتياطي (BACKUP) ==================== -->
+    <section id="tab-backup" class="tab-content hidden space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        
+        <!-- تصدير التقارير -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-200/80 space-y-4">
+          <div class="flex items-center gap-3 text-charcoal">
+            <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <i class="fa-solid fa-file-excel text-lg"></i>
+            </div>
+            <div>
+              <h3 class="font-bold text-base">تصدير البيانات إلى Excel (CSV)</h3>
+              <p class="text-xs text-gray-500">تحميل الجداول بصيغة متوافقة مع برنامج Excel</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            <button onclick="exportToCSV('inventory')" class="flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 text-charcoal font-bold py-3 px-4 rounded-xl text-xs transition">
+              <i class="fa-solid fa-download text-emerald-600"></i> تصدير المخزون والأرباح
+            </button>
+            <button onclick="exportToCSV('sales')" class="flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 text-charcoal font-bold py-3 px-4 rounded-xl text-xs transition">
+              <i class="fa-solid fa-download text-blue-600"></i> تصدير سجل المبيعات
+            </button>
+          </div>
+        </div>
+
+        <!-- النسخ الاحتياطي الكامل JSON -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-200/80 space-y-4">
+          <div class="flex items-center gap-3 text-charcoal">
+            <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
+              <i class="fa-solid fa-shield-halved text-lg"></i>
+            </div>
+            <div>
+              <h3 class="font-bold text-base">نسخة احتياطية كاملة (JSON)</h3>
+              <p class="text-xs text-gray-500">احفظ نسخة من كل بياناتك لنقلها لجهاز آخر أو استعادتها لاحقاً</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            <button onclick="exportJSON()" class="flex items-center justify-center gap-2 bg-charcoal hover:bg-charcoal-light text-white font-bold py-3 px-4 rounded-xl text-xs transition">
+              <i class="fa-solid fa-cloud-arrow-down"></i> تحميل نسخة احتياطية
+            </button>
+
+            <label class="flex items-center justify-center gap-2 bg-royal hover:bg-royal-hover text-white font-bold py-3 px-4 rounded-xl text-xs transition cursor-pointer">
+              <i class="fa-solid fa-cloud-arrow-up"></i> استعادة نسخة احتياطية
+              <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- المشاركة مع شريك — العمل المشترك (سحابي) -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-200/80 space-y-4">
+        <div class="flex items-center gap-3 text-charcoal">
+          <div class="w-10 h-10 rounded-xl bg-royal-light text-royal flex items-center justify-center">
+            <i class="fa-solid fa-users text-lg"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-base">المشاركة مع شريكك — العمل المشترك</h3>
+            <p class="text-xs text-gray-500">اشتغلوا سوه على نفس المخزون: أي تغيير يسويه واحد يظهر عند الثاني مباشرة.</p>
+          </div>
+          <span id="cloud-status-badge" class="mr-auto text-xs font-bold px-3 py-1.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200 whitespace-nowrap">وضع محلي</span>
+        </div>
+
+        <p id="cloud-status-text" class="text-xs text-gray-600 leading-relaxed bg-gray-50 border border-gray-200 rounded-xl p-3">أنت الآن في الوضع المحلي: البيانات محفوظة على هذا الجهاز والمتصفح فقط. لتشغيل المشاركة، أدخل اسم المستخدم واسم المستودع والتوكن بالأسفل، ثم اضغط «اتصال بالمخزن» — أو اضغط «إنشاء ملف المتجر» لإنشاء الملف أول مرة.</p>
+        <div id="renewal-banner" class="hidden text-xs font-bold leading-relaxed bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1.5">اسمك الظاهر (يظهر بجانب كل بيعة ومصروف تضيفه)</label>
+            <input type="text" id="display-name-input" placeholder="مثال: أحمد" oninput="saveDisplayName()" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:border-royal" />
+            <p class="text-[11px] text-gray-400 mt-1">الاسم محفوظ على جهازك فقط، وما ينرسل إلا مع البيعة أو المصروف اللي تضيفه. أحمد يكتب «أحمد» على جهازه، ومصطفى يكتب «مصطفى» على جهازه.</p>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">المستودع على GitHub (اسم المستخدم / اسم المستودع)</label>
+              <div class="flex gap-2">
+                <input type="text" id="gh-owner-input" placeholder="اسم المستخدم" oninput="syncGhRepoFields()" class="flex-1 min-w-0 rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-royal" dir="ltr" style="text-align:left" />
+                <input type="text" id="gh-repo-input" placeholder="ahmed-mustafa-store" oninput="syncGhRepoFields()" class="flex-1 min-w-0 rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-royal" dir="ltr" style="text-align:left" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">مسار ملف البيانات داخل المستودع</label>
+              <input type="text" id="gh-path-input" value="store.json" oninput="saveGhSettings()" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-royal" dir="ltr" style="text-align:left" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">رمز الوصول (توكن) — يُحفظ على جهازك فقط</label>
+              <div class="flex gap-2">
+                <input type="password" id="gh-token-input" placeholder="ghp_... أو github_pat_..." oninput="saveGhToken()" class="flex-1 min-w-0 rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-royal" dir="ltr" style="text-align:left" autocomplete="off" />
+                <button type="button" onclick="toggleTokenVisibility()" class="shrink-0 bg-gray-100 hover:bg-gray-200 text-charcoal font-bold px-3 py-2.5 rounded-xl text-xs transition">إظهار</button>
+              </div>
+              <p class="text-[11px] text-red-600 font-bold mt-1">التوكن مثل كلمة السر: لا تنشره أبداً، أرسله لمصطفى برسالة خاصة فقط، ويمكن إلغاؤه من إعدادات GitHub في أي وقت.</p>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1.5">مرجع المتجر — اكتب هنا مباشرة: اسم المستخدم / اسم المستودع</label>
+              <input type="text" id="store-code-input" placeholder="karrarsalehbayram/Ahmed-mustafa-store" oninput="syncStoreCodeToGhFields()" class="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-royal" dir="ltr" style="text-align:left" />
+              <p class="text-[11px] text-gray-400 mt-1">رابط الدعوة يأخذ هذا المرجع تلقائياً (?repo=...) — انسخه وأرسله لشريكك برسالة خاصة.</p>
+            </div>
+          </div>
+        <div class="flex flex-wrap gap-3 pt-1">
+          <button type="button" id="create-shared-btn" onclick="createSharedStore()" class="bg-royal hover:bg-royal-hover text-white font-bold px-4 py-2.5 rounded-xl text-xs transition flex items-center gap-2">
+            <i class="fa-solid fa-link"></i> إنشاء رابط مشترك
+          </button>
+          <button type="button" onclick="connectStoreFromInput()" class="bg-charcoal hover:bg-royal text-white font-bold px-4 py-2.5 rounded-xl text-xs transition flex items-center gap-2">
+            <i class="fa-solid fa-cloud-arrow-up"></i> اتصال بالمتجر المشترك
+          </button>
+          <button type="button" onclick="refreshFromCloud()" class="bg-gray-100 hover:bg-gray-200 text-charcoal font-bold px-4 py-2.5 rounded-xl text-xs transition flex items-center gap-2">
+            <i class="fa-solid fa-rotate"></i> تحديث
+          </button>
+          <button type="button" id="copy-invite-btn" onclick="copyInviteLink()" class="bg-royal hover:bg-royal-hover text-white font-bold px-4 py-2.5 rounded-xl text-xs transition flex items-center gap-2">
+            <i class="fa-solid fa-link"></i> نسخ رابط الدعوة
+          </button>
+          <button type="button" onclick="switchToLocalMode()" class="bg-gray-100 hover:bg-gray-200 text-charcoal font-bold px-4 py-2.5 rounded-xl text-xs transition">
+            الرجوع للوضع المحلي
+          </button>
+        </div>
+
+        <div id="cloud-empty-box" class="hidden bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-2">
+          <p class="text-xs font-bold text-blue-900">المتجر السحابي فارغ — ما بيه أي بيانات بعد.</p>
+          <p class="text-xs text-blue-800 leading-relaxed">البيانات التجريبية أو المحلية ما تنرفع تلقائياً حتى ما تمسح بيانات شريكك بالغلط. إذا تريد تبدأ بنفس بياناتك المحلية، اضغط الزر:</p>
+          <button type="button" id="push-local-to-cloud-btn" onclick="pushLocalToCloud()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs transition">
+            <i class="fa-solid fa-cloud-arrow-up ml-1"></i> نسخ بياناتي المحلية إلى السحابة
+          </button>
+        </div>
+        <p class="text-[11px] text-gray-400">رابط الدعوة: <span id="invite-link-preview" class="font-mono break-all" dir="ltr">—</span></p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1.5">خدمة التخزين المشترك</label>
+            <p class="text-xs text-gray-600 leading-relaxed bg-gray-50 border border-gray-200 rounded-xl p-3">التخزين: <span class="font-bold">GitHub</span> — ملف خاص دائم داخل مستودعك، بدون حد أيام وبدون تجديد. كل حفظ يرفع الملف كاملاً، وكل قراءة تجلب آخر نسخة.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1.5">آخر مزامنة</label>
+            <p id="last-sync-text" class="text-xs text-gray-600 leading-relaxed bg-gray-50 border border-gray-200 rounded-xl p-3">لم تتم مزامنة بعد.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- إدارة البيانات الافتراضية والتصفير -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-red-200 space-y-4">
+        <h3 class="font-bold text-base text-royal flex items-center gap-2">
+          <i class="fa-solid fa-sliders"></i> خيارات تهيئة النظام
+        </h3>
+        <p class="text-xs text-gray-600">يمكنك إعادة تعبئة النظام ببيانات تجريبية للتجربة، أو مسح كافة البيانات للبدء من الصفر بمنتجاتك الخاصة.</p>
+        <div class="flex flex-wrap gap-3 pt-1">
+          <button onclick="loadDemoData(true)" class="bg-gray-100 hover:bg-gray-200 text-charcoal font-bold px-4 py-2.5 rounded-xl text-xs transition">
+            <i class="fa-solid fa-wand-magic-sparkles ml-1"></i> تحميل بيانات تجريبية
+          </button>
+          <button onclick="openConfirmModal('تصفير كافة البيانات', 'هل أنت متأكد من حذف جميع الأيتمات والمبيعات والمصروفات؟ لا يمكن التراجع عن هذه الخطوة.', clearAllData)" class="bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 font-bold px-4 py-2.5 rounded-xl text-xs transition">
+            <i class="fa-solid fa-trash-can ml-1"></i> مسح جميع البيانات (البدء من الصفر)
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== النوافذ المنبثقة (MODALS) ==================== -->
+
+  <!-- 1. نافذة تعديل أيتم أو تغذية المخزون -->
+  <div id="edit-item-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-fadeIn">
+      <div class="bg-charcoal text-white px-5 py-4 flex items-center justify-between border-b-2 border-royal">
+        <h3 class="font-bold text-base">تعديل الأيتم / إضافة كمية للمخزون</h3>
+        <button onclick="closeEditModal()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <form onsubmit="handleEditItemSave(event)" class="p-5 space-y-4">
+        <input type="hidden" id="edit-item-id" />
+        
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-1">اسم الأيتم</label>
+          <input type="text" id="edit-item-name" required class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm font-bold" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1">سعر الشراء</label>
+            <input type="number" id="edit-item-buy" min="0" step="any" required class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1">سعر البيع الافتراضي</label>
+            <input type="number" id="edit-item-sell" min="0" step="any" required class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <div class="bg-emerald-50 p-3.5 rounded-xl border border-emerald-200">
+          <label class="block text-xs font-bold text-emerald-800 mb-1">
+            <i class="fa-solid fa-plus-circle ml-1"></i> إضافة كمية جديدة للمخزون (تغذية المخزن)
+          </label>
+          <input type="number" id="edit-item-add-qty" min="0" value="0" class="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-sm font-bold text-emerald-900" />
+          <p class="text-[11px] text-emerald-700 mt-1">اتركها 0 إذا كنت تريد تعديل الأسعار فقط.</p>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-xs font-bold">إلغاء</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-royal text-white text-xs font-bold hover:bg-royal-hover">حفظ التعديلات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. نافذة تأكيد مخصصة (بديل احترافي لـ confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden p-6 text-center space-y-4">
+      <div class="w-12 h-12 rounded-full bg-red-100 text-royal flex items-center justify-center mx-auto text-xl">
+        <i class="fa-solid fa-circle-question"></i>
+      </div>
+      <h3 id="confirm-title" class="font-extrabold text-base text-charcoal">تأكيد الإجراء</h3>
+      <p id="confirm-message" class="text-xs text-gray-600 leading-relaxed">هل أنت متأكد؟</p>
+      <div class="flex justify-center gap-3 pt-2">
+        <button onclick="closeConfirmModal()" class="px-5 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold">إلغاء</button>
+        <button id="confirm-yes-btn" class="px-5 py-2.5 rounded-xl bg-royal hover:bg-royal-hover text-white text-xs font-bold">نعم، متأكد</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نسخة GitHub الدائمة: وضع محلي + رابط مشترك عبر مستودع GitHub خاص. -->
+  <!-- حاوية الإشعارات المنبثقة (Toast) -->
+  <div id="toast-container"></div>
+
+  <!-- ==================== البرمجة والمنطق (JAVASCRIPT) ==================== -->
+  <script>
+    // ==================== التخزين على GitHub — ملف خاص دائم، بدون حد أيام ====================
+    // كيف تعمل المشاركة هنا:
+    // - البيانات تُحفظ كملف JSON واحد (store.json) داخل مستودع خاص على GitHub.
+    // - لا يوجد حد 14 يوماً ولا تجديد تلقائي: الملف يبقى ما دام المستودع موجوداً.
+    // - الدخول يكون برمز وصول (توكن) ينشئه أحمد مرة واحدة من إعدادات GitHub،
+    //   ويُدخل في تبويب المشاركة ويُحفظ على جهاز كل شخص فقط (localStorage)،
+    //   ولا يُوضع أبداً في الرابط ولا في الكود. التوكن مثل كلمة السر: شاركه مع
+    //   مصطفى برسالة خاصة فقط، ويمكن إلغاؤه وإنشاء غيره في أي وقت من GitHub.
+    // - كل البيانات (مخزون + مبيعات + مصروفات + عملة) تُحفظ كمستند واحد يُرفع
+    //   كاملاً عند كل تغيير، ويُقرأ كل 20 ثانية لالتقاط تغييرات الشريك.
+    // - تنبيه صادق: أي شخص يملك التوكن يستطيع قراءة المستودع والكتابة فيه،
+    //   فشاركه برسالة خاصة فقط. وإذا عدّل الاثنان بنفس اللحظة تماماً، يفوز آخر حفظ.
+    const GH_TOKEN_KEY = 'smart_inventory_github_token';
+    const GH_SETTINGS_KEY = 'smart_inventory_github_settings';
+    const CREATOR_KEY = 'smart_inventory_store_creator';
+
+    let ghSettings = { owner: '', repo: 'ahmed-mustafa-store', path: 'store.json' };
+    try {
+      const s = JSON.parse(localStorage.getItem(GH_SETTINGS_KEY) || 'null');
+      if (s && typeof s === 'object') {
+        if (typeof s.owner === 'string') ghSettings.owner = s.owner.trim();
+        if (typeof s.repo === 'string' && s.repo.trim()) ghSettings.repo = s.repo.trim();
+        if (typeof s.path === 'string' && s.path.trim()) ghSettings.path = s.path.trim();
+      }
+    } catch (e) {}
+    let ghToken = '';
+    try { ghToken = localStorage.getItem(GH_TOKEN_KEY) || ''; } catch (e) { ghToken = ''; }
+    let ghSha = null; // آخر sha معروف لملف المتجر — مطلوب لكل كتابة
+
+    function b64encodeUnicode(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 8192) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+      }
+      return btoa(bin);
+    }
+    function b64decodeUnicode(b64) {
+      const bin = atob(b64.replace(/\s/g, ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+    function ghUrl() {
+      const parts = ghSettings.path.split('/').map(p => encodeURIComponent(p)).join('/');
+      return 'https://api.github.com/repos/' + encodeURIComponent(ghSettings.owner) + '/' + encodeURIComponent(ghSettings.repo) + '/contents/' + parts;
+    }
+    function ghHeaders() {
+      const h = { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+      if (ghToken) h['Authorization'] = 'Bearer ' + ghToken;
+      return h;
+    }
+    // جلب sha الحالي للملف (null إذا لم يوجد الملف بعد). يرمي خطأ HTTP 401 عند توكن خاطئ.
+    async function ghGetSha() {
+      const res = await fetch(ghUrl(), { headers: ghHeaders() });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      ghSha = data.sha || null;
+      return ghSha;
+    }
+
+    const BACKENDS = {
+      github: {
+        label: 'GitHub',
+        // إنشاء ملف المتجر أول مرة: إذا كان الملف موجوداً أصلاً نرفض الكتابة فوقه
+        // حتى لا نمسح بيانات مصطفى بالغلط — استخدم زر الاتصال بدلاً من ذلك.
+        create: async (doc) => {
+          if (!ghSettings.owner || !ghSettings.repo) throw new Error('NO_REPO');
+          if (!ghToken) throw new Error('HTTP 401');
+          const existing = await ghGetSha();
+          if (existing) throw new Error('EXISTS');
+          const res = await fetch(ghUrl(), {
+            method: 'PUT',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, ghHeaders()),
+            body: JSON.stringify({ message: 'إنشاء ملف متجر المخزون المشترك', content: b64encodeUnicode(JSON.stringify(doc)) })
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          ghSha = data && data.content ? data.content.sha : ghSha;
+          return ghSettings.owner + '/' + ghSettings.repo;
+        },
+        // قراءة: نعيد كائناً شبيهاً بالاستجابة حتى يبقى باقي الكود كما هو
+        // (يفحص res.status و res.ok ثم res.json() ليعيد المستند نفسه).
+        read: async (id) => {
+          if (!ghSettings.owner || !ghSettings.repo) return { status: 400, ok: false, json: async () => null };
+          if (!ghToken) return { status: 401, ok: false, json: async () => null };
+          const res = await fetch(ghUrl(), { headers: ghHeaders() });
+          if (res.status === 404) return { status: 404, ok: false, json: async () => null };
+          if (!res.ok) return { status: res.status, ok: false, json: async () => null };
+          const data = await res.json();
+          ghSha = data.sha || ghSha;
+          let doc = null;
+          try { doc = JSON.parse(b64decodeUnicode(data.content || '')); } catch (e) { doc = null; }
+          return { status: 200, ok: true, json: async () => doc };
+        },
+        // كتابة: تحتاج sha الحالي؛ عند تعارض 409 نعيد قراءة sha ونحاول مرة واحدة.
+        write: async (id, doc) => {
+          if (!ghSettings.owner || !ghSettings.repo) return { status: 400, ok: false };
+          if (!ghToken) return { status: 401, ok: false };
+          const doPut = async (sha) => fetch(ghUrl(), {
+            method: 'PUT',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, ghHeaders()),
+            body: JSON.stringify({
+              message: 'تحديث المخزون — ' + new Date().toISOString(),
+              content: b64encodeUnicode(JSON.stringify(doc)),
+              sha: sha || undefined
+            })
+          });
+          let sha = ghSha;
+          if (!sha) { try { sha = await ghGetSha(); } catch (e) { return { status: 401, ok: false }; } }
+          let res = await doPut(sha);
+          if (res.status === 409) {
+            try { sha = await ghGetSha(); } catch (e) { return res; }
+            res = await doPut(sha);
+          }
+          if (res.ok) {
+            try { const data = await res.clone().json(); if (data && data.content) ghSha = data.content.sha; } catch (e) {}
+          }
+          return res;
+        }
+      }
+    };
+
+    let backendPref = 'github';
+    let backend = 'github';
+
+
+    // ==================== حالة التطبيق (State) ====================
+    const STORAGE_KEY = 'smart_inventory_sales_system_simple_v1';
+    const DISPLAY_NAME_KEY = 'smart_inventory_display_name';
+    const STORE_CODE_KEY = 'smart_inventory_store_code';
+
+    let appState = {
+      currency: 'د.ع',
+      items: [],     // { id, code, name, buyPrice, sellPrice, initialQty, archived }
+      sales: [],     // { id, itemId, itemName, qty, defaultPrice, actualPrice, buyPrice, date, note, addedBy }
+      expenses: []   // { id, category, desc, amount, date, addedBy }
+    };
+
+    let confirmCallback = null;
+
+    // --- حالة المشاركة ---
+    let cloudMode = false;        // true فقط بعد اتصال ناجح بالمتجر المشترك
+    let cloudReady = false;       // مرادف لـ cloudMode (لتوافق مواقع الاستدعاء القديمة)
+    let currentStoreCode = ''; // مرجع المتجر: "owner/repo" على GitHub
+    let cloudCreatedAt = '';   // تاريخ إنشاء المتجر المشترك (من المستند نفسه)
+    let isCreator = false;     // هذا الجهاز هو من أنشأ الرابط؟ (هو فقط من يجدده)
+    let renewing = false;      // تجديد جارٍ الآن — لمنع التجديد المكرر
+    let cloudEmpty = false;
+    let displayName = '';
+    try { displayName = localStorage.getItem(DISPLAY_NAME_KEY) || ''; } catch (e) { displayName = ''; }
+
+    // لمنع إعادة تطبيق نسختنا نحن بعد الحفظ، ولالتقاط تغييرات الشريك فقط:
+    let lastAppliedJson = '';
+    let lastPushedJson = '';
+    let lastAppliedAt = '';
+    let lastSyncAt = null;
+    // رقم مراجعة متزايد: كل حفظ يرفعه +1. نتجاهل أي مستند رقم مراجعته أصغر
+    // من آخر رقم رأيناه حتى لا تعيد قراءة متأخرة بيانات قديمة فوق الجديدة.
+    let cloudRev = 0;
+    // نسخة من البيانات المحلية قبل الاتصال بمتجر فارغ، حتى يمكن نسخها للمتجر
+    // بزر «نسخ بياناتي المحلية» دون أن تضيع عند استبدال العرض ببيانات المتجر.
+    let pendingLocalDoc = null;
+    let pollTimer = null;
+    let fetchingRemote = false;
+    let pushingCloud = false;
+    let saveTimer = null;
+
+    function getDisplayName() {
+      return (displayName || '').trim();
+    }
+
+    // المستند الكامل الذي يُرفع للخدمة المشتركة عند كل حفظ
+    function buildCloudDoc() {
+      cloudRev = cloudRev + 1;
+      const now = new Date().toISOString();
+      if (!cloudCreatedAt) cloudCreatedAt = now;
+      lastAppliedAt = now;
+      return {
+        rev: cloudRev,
+        createdAt: cloudCreatedAt,
+        currency: appState.currency,
+        items: appState.items,
+        sales: appState.sales,
+        expenses: appState.expenses,
+        updatedAt: now,
+        updatedBy: getDisplayName() || '—'
+      };
+    }
+
+    // ==================== التهيئة عند التحميل ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      // تعيين تاريخ اليوم كافتراضي في الحقول
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('sale-date').value = today;
+      document.getElementById('expense-date').value = today;
+
+      // اسم الظهور + كود المتجر من الرابط (?store=XXX) أو من آخر كود محفوظ
+      const nameInput = document.getElementById('display-name-input');
+      if (nameInput) nameInput.value = displayName || '';
+      const urlCode = getStoreCodeFromURL();
+      const savedCode = (() => { try { return localStorage.getItem(STORE_CODE_KEY) || ''; } catch (e) { return ''; } })();
+      currentStoreCode = sanitizeStoreCode(urlCode || savedCode || '');
+      applyStoreCodeToSettings();
+      const codeInput = document.getElementById('store-code-input');
+      if (codeInput) codeInput.value = currentStoreCode;
+      applyGhSettingsToInputs();
+      updateInviteLinkPreview();
+
+      loadState();
+      refreshAllUI();
+      initSharing();
+
+      // عند العودة للصفحة بعد غياب، اسحب آخر التحديثات فوراً
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && cloudMode) fetchRemote(false);
+      });
+    });
+
+    // تحميل البيانات من localStorage أو تعبئة بيانات تجريبية لأول مرة.
+    // إذا كان هناك كود متجر في الرابط (?store=...)، ابدأ فارغاً وانتظر بيانات
+    // المتجر المشترك أولاً حتى لا تعرض بيانات محلية قديمة فوقها.
+    function loadState() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          appState = JSON.parse(saved);
+          if (!Array.isArray(appState.items)) appState.items = [];
+          if (!Array.isArray(appState.sales)) appState.sales = [];
+          if (!Array.isArray(appState.expenses)) appState.expenses = [];
+          appState.items.forEach(it => { if (typeof it.archived === 'undefined') it.archived = false; });
+          document.getElementById('currency-select').value = appState.currency || 'د.ع';
+        } catch (e) {
+          console.error('خطأ في قراءة البيانات المحفوظة:', e);
+        }
+      } else if (!getStoreCodeFromURL()) {
+        loadDemoData(false);
+      } else {
+        // رابط دعوة: ابدأ فارغاً وانتظر المتجر المشترك
+        appState = { currency: 'د.ع', items: [], sales: [], expenses: [] };
+      }
+    }
+
+    // حفظ البيانات: نسخة محلية دائماً (كاش) + رفع المستند كاملاً للرابط
+    // المشترك إذا كنا متصلين (مع تأخير 1 ثانية لتجميع التغييرات المتتالية).
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) { console.error('تعذر الحفظ المحلي:', e); }
+      if (cloudMode) scheduleCloudSave();
+      refreshAllUI();
+    }
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    // ==================== المشاركة برابط واحد ====================
+    function getStoreCodeFromURL() {
+      try {
+        const q = new URLSearchParams(window.location.search);
+        const repo = q.get('repo') || q.get('store') || '';
+        return repo ? sanitizeStoreCode(repo) : '';
+      } catch (e) { return ''; }
+    }
+
+    function sanitizeStoreCode(code) {
+      // مرجع المتجر بصيغة "owner/repo" — يقبل المرجع نفسه، أو رابط دعوة كاملاً.
+      let raw = String(code || '').trim();
+      try {
+        if (raw.indexOf('http') === 0) {
+          const u = new URL(raw);
+          raw = u.searchParams.get('repo') || u.searchParams.get('store') || raw;
+        }
+      } catch (e) {}
+      raw = raw.replace(/^https?:\/\//, '').replace(/^github\.com\//, '');
+      const parts = raw.split('/').map(p => p.trim()).filter(Boolean);
+      if (parts.length >= 2) return parts[0] + '/' + parts[1];
+      if (parts.length === 1 && ghSettings.owner) return ghSettings.owner + '/' + parts[0];
+      return raw;
+    }
+
+    // معرّف المتجر الخام = مرجع "owner/repo" نفسه؛ خدمته دائماً GitHub.
+    function storeId() { return currentStoreCode || ''; }
+    function storeBackend() { return 'github'; }
+    function loadCreatorFlag() {
+      try { isCreator = localStorage.getItem(CREATOR_KEY) === currentStoreCode; } catch (e) { isCreator = false; }
+    }
+    function saveCreatorFlag() {
+      try { localStorage.setItem(CREATOR_KEY, currentStoreCode); } catch (e) {}
+      isCreator = true;
+    }
+
+    function getInviteLink() {
+      try {
+        const url = new URL(window.location.href);
+        if (currentStoreCode) url.searchParams.set('repo', currentStoreCode);
+        url.searchParams.delete('store');
+        return url.toString();
+      } catch (e) {
+        return window.location.href.split('?')[0] + (currentStoreCode ? '?repo=' + encodeURIComponent(currentStoreCode) : '');
+      }
+    }
+
+    function updateInviteLinkPreview() {
+      const el = document.getElementById('invite-link-preview');
+      if (el) el.textContent = currentStoreCode ? getInviteLink() : '—';
+    }
+
+    function applyGhSettingsToInputs() {
+      const o = document.getElementById('gh-owner-input');
+      const r = document.getElementById('gh-repo-input');
+      const pa = document.getElementById('gh-path-input');
+      const t = document.getElementById('gh-token-input');
+      if (o) o.value = ghSettings.owner || '';
+      if (r) r.value = ghSettings.repo || '';
+      if (pa) pa.value = ghSettings.path || 'store.json';
+      if (t) t.value = ghToken || '';
+      const codeInput = document.getElementById('store-code-input');
+      if (codeInput) codeInput.value = currentStoreCode || (ghSettings.owner && ghSettings.repo ? ghSettings.owner + '/' + ghSettings.repo : '');
+    }
+    function saveGhSettings() {
+      const o = document.getElementById('gh-owner-input');
+      const r = document.getElementById('gh-repo-input');
+      const pa = document.getElementById('gh-path-input');
+      if (o) ghSettings.owner = o.value.trim();
+      if (r && r.value.trim()) ghSettings.repo = r.value.trim();
+      if (pa && pa.value.trim()) ghSettings.path = pa.value.trim();
+      try { localStorage.setItem(GH_SETTINGS_KEY, JSON.stringify(ghSettings)); } catch (e) {}
+      syncGhRepoFields(true);
+    }
+    // مهم: رابط الدعوة (?repo=owner/repo) هو مصدر الحقيقة على جهاز جديد —
+    // ننقل owner/repo منه إلى إعدادات GitHub قبل أي اتصال، وإلا يبقى
+    // ghSettings.owner فارغاً ويفشل الاتصال على جهاز مصطفى.
+    function applyStoreCodeToSettings() {
+      const parts = String(currentStoreCode || '').split('/');
+      if (parts.length === 2 && parts[0] && parts[1]) {
+        ghSettings.owner = parts[0];
+        ghSettings.repo = parts[1];
+        try { localStorage.setItem(GH_SETTINGS_KEY, JSON.stringify(ghSettings)); } catch (e) {}
+      }
+    }
+    function syncStoreCodeToGhFields() {
+      const codeInput = document.getElementById('store-code-input');
+      if (!codeInput) return;
+      const raw = codeInput.value.trim();
+      currentStoreCode = raw;
+      const parts = raw.split('/');
+      if (parts.length === 2 && parts[0] && parts[1]) {
+        ghSettings.owner = parts[0].trim();
+        ghSettings.repo = parts[1].trim();
+        try { localStorage.setItem(GH_SETTINGS_KEY, JSON.stringify(ghSettings)); } catch (e) {}
+        const o = document.getElementById('gh-owner-input');
+        const r = document.getElementById('gh-repo-input');
+        if (o) o.value = ghSettings.owner;
+        if (r) r.value = ghSettings.repo;
+      }
+      updateInviteLinkPreview();
+    }
+    function syncGhRepoFields(silent) {
+      saveGhSettings();
+      const ref = (ghSettings.owner && ghSettings.repo) ? ghSettings.owner + '/' + ghSettings.repo : '';
+      if (ref && ref !== currentStoreCode) {
+        // غيّر المستودع: لا نبدّل الاتصال الحالي تلقائياً، نحدّث المرجع المعروض فقط
+        const codeInput = document.getElementById('store-code-input');
+        if (codeInput) codeInput.value = ref;
+        updateInviteLinkPreview();
+      }
+    }
+    function saveGhToken() {
+      const t = document.getElementById('gh-token-input');
+      ghToken = t ? t.value.trim() : ghToken;
+      try { localStorage.setItem(GH_TOKEN_KEY, ghToken); } catch (e) {}
+    }
+    function toggleTokenVisibility() {
+      const t = document.getElementById('gh-token-input');
+      if (!t) return;
+      t.type = (t.type === 'password') ? 'text' : 'password';
+    }
+
+    async function copyInviteLink() {
+      if (!currentStoreCode) {
+        showToast('أنشئ رابطاً مشتركاً أولاً بزر «إنشاء رابط مشترك»', 'error');
+        return;
+      }
+      const link = getInviteLink();
+      try {
+        await navigator.clipboard.writeText(link);
+        showToast('تم نسخ رابط الدعوة — أرسله لشريكك', 'success');
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = link; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); showToast('تم نسخ رابط الدعوة — أرسله لشريكك', 'success'); }
+        catch (err) { showToast('انسخ الرابط يدوياً: ' + link, 'info'); }
+        ta.remove();
+      }
+    }
+
+    function saveDisplayName() {
+      const input = document.getElementById('display-name-input');
+      displayName = input ? input.value.trim() : displayName;
+      try { localStorage.setItem(DISPLAY_NAME_KEY, displayName); } catch (e) {}
+    }
+
+    function changeBackend(value) {
+      // التخزين في هذه النسخة GitHub فقط — دائم بدون حد أيام، ولا توجد خدمة أخرى للتبديل إليها.
+      showToast('التخزين في هذه النسخة GitHub فقط — دائم بدون حد أيام', 'info');
+    }
+
+    function setCloudStatus(mode, text) {
+      const badge = document.getElementById('cloud-status-badge');
+      const headerBadge = document.getElementById('header-cloud-badge');
+      const headerText = document.getElementById('header-cloud-badge-text');
+      const statusText = document.getElementById('cloud-status-text');
+      if (badge) {
+        badge.textContent = text;
+        badge.className = 'mr-auto text-xs font-bold px-3 py-1.5 rounded-full border whitespace-nowrap ' +
+          (mode === 'connected' ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+            : mode === 'connecting' ? 'bg-amber-100 text-amber-800 border-amber-200'
+            : 'bg-gray-100 text-gray-700 border-gray-200');
+      }
+      if (headerBadge && headerText) {
+        headerText.textContent = text;
+        headerBadge.className = 'hidden md:inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border ' +
+          (mode === 'connected' ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800/60'
+            : mode === 'connecting' ? 'bg-amber-950/60 text-amber-400 border-amber-800/60'
+            : 'bg-slate-800 text-gray-300 border-gray-700');
+      }
+      if (statusText) {
+        if (mode === 'connected') {
+          statusText.textContent = 'متصل بالمتجر المشترك — أي تغيير تسويه أنت أو شريكك يظهر عند الثاني خلال ثوانٍ (تحديث تلقائي كل 15 ثانية).';
+        } else if (mode === 'connecting') {
+          statusText.textContent = 'جاري الاتصال بالمتجر المشترك...';
+        } else {
+          statusText.textContent = 'أنت الآن في الوضع المحلي: البيانات محفوظة على هذا الجهاز والمتصفح فقط. لإنشاء رابط مشترك مع شريكك، اضغط «إنشاء رابط مشترك» بالأسفل — بدون حساب وبدون تسجيل دخول.';
+        }
+      }
+    }
+
+    function formatSyncTime(d) {
+      if (!d) return '';
+      try { return d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+      catch (e) { return d.toLocaleTimeString(); }
+    }
+
+    function updateLastSyncUI(doc) {
+      const el = document.getElementById('last-sync-text');
+      if (!el) return;
+      if (!cloudMode) { el.textContent = 'لم تتم مزامنة بعد — أنت في الوضع المحلي.'; return; }
+      const by = (doc && doc.updatedBy) ? doc.updatedBy : '—';
+      const when = lastSyncAt ? formatSyncTime(lastSyncAt) : '—';
+      el.textContent = 'آخر مزامنة: ' + when + ' — آخر تعديل بواسطة: ' + by + ' — التخزين: GitHub (' + (ghSettings.owner ? ghSettings.owner + '/' + ghSettings.repo : '—') + ') — دائم، بدون حد أيام';
+    }
+
+    function storeAgeDays(doc) {
+      const c = (doc && doc.createdAt) || cloudCreatedAt;
+      if (!c) return 0;
+      const ms = Date.now() - new Date(c).getTime();
+      return isNaN(ms) ? 0 : ms / 86400000;
+    }
+
+    function updateRenewalBanner(doc) {
+      const banner = document.getElementById('renewal-banner');
+      if (banner) banner.classList.add('hidden');
+    }
+    // لا يوجد تجديد في نسخة GitHub: الملف يبقى ما دام المستودع موجوداً.
+    function checkRenewal(doc) { updateRenewalBanner(doc); }
+    async function renewStore() { return; }
+
+    function initSharing() {
+      applyStoreCodeToSettings();
+      updateInviteLinkPreview();
+      updateLastSyncUI(null);
+      if (currentStoreCode) {
+        connectToStore(currentStoreCode, true);
+      } else {
+        setCloudStatus('local', 'وضع محلي');
+      }
+    }
+
+    // ---- الحفظ المشترك (رفع المستند كاملاً مع تأخير 1 ثانية) ----
+    function scheduleCloudSave() {
+      if (!cloudMode) return;
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => { pushCloudDoc(); }, 1000);
+    }
+
+    async function pushCloudDoc() {
+      if (!cloudMode || !currentStoreCode || pushingCloud) return;
+      pushingCloud = true;
+      const doc = buildCloudDoc();
+      const jsonStr = JSON.stringify(doc);
+      try {
+        const res = await BACKENDS[backend].write(storeId(), doc);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        lastPushedJson = jsonStr;
+        lastAppliedJson = jsonStr;
+        lastSyncAt = new Date();
+        updateLastSyncUI(doc);
+        checkCloudEmpty();
+      } catch (e) {
+        console.error('cloud save failed:', e);
+        const msg = String(e && e.message ? e.message : '');
+        if (msg.indexOf('401') !== -1) {
+          showToast('التوكن غير صحيح أو منتهي — تحقق من التوكن في تبويب المشاركة', 'error');
+        } else if (msg.indexOf('404') !== -1) {
+          showToast('المستودع أو الملف غير موجود — تحقق من اسم المستخدم واسم المستودع والمسار', 'error');
+        } else if (msg.indexOf('409') !== -1) {
+          showToast('تعارض حفظ — أعد التحديث ثم حاول مرة أخرى', 'error');
+        } else {
+          showToast('تعذّر الحفظ على GitHub — تحقق من الإنترنت والتوكن', 'error');
+        }
+      } finally {
+        pushingCloud = false;
+      }
+    }
+
+    // ---- قراءة التحديثات (كل 15 ثانية + زر تحديث) ----
+    function startPolling() {
+      stopPolling();
+      pollTimer = setInterval(() => { fetchRemote(false); }, 15000);
+    }
+
+    function stopPolling() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    }
+
+    // الاسم القديم نفسه حتى لا نغيّر باقي الكود
+    function stopCloudListeners() { stopPolling(); }
+
+    async function fetchRemote(manual) {
+      if (!cloudMode || !currentStoreCode || fetchingRemote) return;
+      fetchingRemote = true;
+      try {
+        const res = await BACKENDS[backend].read(storeId());
+        if (res.status === 404) {
+          if (manual) showToast('المتجر غير موجود بهذا الكود — تأكد من الرابط', 'error');
+          return;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const doc = await res.json();
+        if (!doc || !Array.isArray(doc.items) || !Array.isArray(doc.sales) || !Array.isArray(doc.expenses)) return;
+        const jsonStr = JSON.stringify(doc);
+        lastSyncAt = new Date();
+        updateLastSyncUI(doc);
+        // تجاهل النسخ المكررة (نفس ما رفعناه أو ما طبّقناه)
+        if (jsonStr === lastAppliedJson || jsonStr === lastPushedJson) {
+          if (manual) showToast('البيانات محدّثة — لا يوجد جديد', 'info');
+          return;
+        }
+        // تجاهل القراءات المتأخرة: رقم مراجعة أصغر من آخر رقم رأيناه = نسخة قديمة
+        const rRev = doc.rev || 0;
+        if (rRev < cloudRev) return;
+        // نفس رقم المراجعة لكن محتوى مختلف (تعديل متزامن): خذ الأحدث زمناً فقط
+        if (rRev === cloudRev && doc.updatedAt && lastAppliedAt && doc.updatedAt <= lastAppliedAt) return;
+        applyRemoteDoc(doc, jsonStr);
+        // ملاحظة: إذا لم يكن هناك جديد بعد التطبيق (لأن applyRemoteDoc طبّق للتو)،
+        // لا نعرض رسالة «لا يوجد جديد» — التحديث وصل فعلاً.
+      } catch (e) {
+        console.error('cloud fetch failed:', e);
+        if (manual) showToast('تعذّر التحديث — تحقق من الإنترنت', 'error');
+      } finally {
+        fetchingRemote = false;
+      }
+    }
+
+    function applyRemoteDoc(doc, jsonStr) {
+      const prevBy = (doc.updatedBy || '').trim();
+      appState = {
+        currency: doc.currency || 'د.ع',
+        items: doc.items,
+        sales: doc.sales,
+        expenses: doc.expenses
+      };
+      appState.items.forEach(it => { if (typeof it.archived === 'undefined') it.archived = false; });
+      cloudRev = Math.max(cloudRev, doc.rev || 0);
+      if (doc.createdAt) cloudCreatedAt = doc.createdAt;
+      lastAppliedAt = doc.updatedAt || lastAppliedAt;
+      // ملاحظة: لا نكتب localStorage هنا عمداً — نسخة الجهاز المحلية تبقى كما هي
+      // حتى يمكن الرجوع إليها بزر «الرجوع للوضع المحلي» أو نسخها للمتجر الفارغ.
+      const sel = document.getElementById('currency-select');
+      if (sel) sel.value = appState.currency;
+      lastAppliedJson = jsonStr || JSON.stringify(doc);
+      checkCloudEmpty();
+      refreshAllUI();
+      if (prevBy && prevBy !== getDisplayName()) {
+        showToast('وصل تحديث جديد من ' + prevBy, 'info');
+      }
+    }
+
+    function refreshFromCloud() {
+      if (!cloudMode) { showToast('اتصل بالمتجر المشترك أولاً', 'error'); return; }
+      fetchRemote(true);
+    }
+
+    // ---- إنشاء رابط مشترك جديد (ضغطة واحدة) ----
+    async function createSharedStore() {
+      const btn = document.getElementById('create-shared-btn');
+      const originalHtml = btn ? btn.innerHTML : '';
+      if (btn) { btn.disabled = true; btn.innerHTML = 'جاري إنشاء الرابط...'; }
+      try {
+        cloudCreatedAt = new Date().toISOString();
+        const doc = buildCloudDoc();
+        const order = ['github'];
+        let id = null, used = null, lastErr = null;
+        for (const b of order) {
+          try { id = await BACKENDS[b].create(doc); used = b; break; }
+          catch (e) { lastErr = e; }
+        }
+        if (!id) throw lastErr || new Error('create failed');
+        backend = used;
+        currentStoreCode = used + ':' + id;
+        try { localStorage.setItem(STORE_CODE_KEY, currentStoreCode); } catch (e) {}
+        saveCreatorFlag();
+        const input = document.getElementById('store-code-input');
+        if (input) input.value = currentStoreCode;
+        try { const url = new URL(window.location.href); url.searchParams.set('repo', currentStoreCode); url.searchParams.delete('store'); window.history.replaceState({}, '', url.toString()); } catch (e) {}
+        cloudMode = true;
+        cloudReady = true;
+        lastPushedJson = JSON.stringify(doc);
+        lastAppliedJson = lastPushedJson;
+        lastSyncAt = new Date();
+        setCloudStatus('connected', 'متصل');
+        startPolling();
+        updateInviteLinkPreview();
+        updateLastSyncUI(doc);
+        checkCloudEmpty();
+        showToast('تم إنشاء ملف المتجر على GitHub — انسخ رابط الدعوة وأرسله لمصطفى', 'success');
+      } catch (e) {
+        console.error('create shared store failed:', e);
+        showToast('تعذّر إنشاء الرابط المشترك — تحقق من الإنترنت وحاول مرة أخرى', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
+      }
+    }
+
+    // ---- الاتصال بمتجر موجود (من رابط دعوة أو كود مكتوب) ----
+    function connectStoreFromInput() {
+      const input = document.getElementById('store-code-input');
+      let raw = input ? input.value.trim() : currentStoreCode;
+      // اسمح بلصق الرابط كاملاً: نستخرج ?store= منه إن وُجد
+      try {
+        if (raw.indexOf('http') === 0) {
+          const u = new URL(raw);
+          raw = u.searchParams.get('repo') || u.searchParams.get('store') || raw;
+        }
+      } catch (e) {}
+      const code = sanitizeStoreCode(raw);
+      if (!code || code.indexOf('/') < 0) { showToast('اكتب مرجع مستودع صحيح بصيغة owner/repo', 'error'); return; }
+      currentStoreCode = code;
+      applyStoreCodeToSettings();
+      applyGhSettingsToInputs();
+      backend = storeBackend();
+      loadCreatorFlag();
+      try { localStorage.setItem(STORE_CODE_KEY, code); } catch (e) {}
+      try { const url = new URL(window.location.href); url.searchParams.set('repo', code); url.searchParams.delete('store'); window.history.replaceState({}, '', url.toString()); } catch (e) {}
+      updateInviteLinkPreview();
+      connectToStore(code, false);
+    }
+
+    async function connectToStore(code, silent) {
+      const clean = sanitizeStoreCode(code);
+      if (!clean || clean.indexOf('/') < 0) { setCloudStatus('local', 'وضع محلي'); return; }
+      currentStoreCode = clean;
+      applyStoreCodeToSettings();
+      backend = storeBackend();
+      loadCreatorFlag();
+      setCloudStatus('connecting', 'جاري الاتصال...');
+      try {
+        const res = await BACKENDS[backend].read(storeId());
+        if (res.status === 404) {
+          setCloudStatus('local', 'وضع محلي');
+          if (!silent) showToast('لم نجد متجراً بهذا الكود — تأكد من الرابط أو أنشئ رابطاً جديداً', 'error');
+          return;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const doc = await res.json();
+        if (!doc || !Array.isArray(doc.items)) throw new Error('bad document');
+        // احتفظ بنسخة من بيانات هذا الجهاز قبل عرض بيانات المتجر (لزر النسخ)
+        if ((appState.items && appState.items.length) || (appState.sales && appState.sales.length) || (appState.expenses && appState.expenses.length)) {
+          try { pendingLocalDoc = JSON.parse(JSON.stringify({ currency: appState.currency, items: appState.items, sales: appState.sales, expenses: appState.expenses })); } catch (e) { pendingLocalDoc = null; }
+        }
+        cloudMode = true;
+        cloudReady = true;
+        lastSyncAt = new Date();
+        applyRemoteDoc(doc, JSON.stringify(doc));
+        setCloudStatus('connected', 'متصل');
+        startPolling();
+        updateLastSyncUI(doc);
+        if (!silent) showToast('متصل بالمتجر المشترك', 'success');
+      } catch (e) {
+        console.error('connect failed:', e);
+        cloudMode = false;
+        cloudReady = false;
+        setCloudStatus('local', 'وضع محلي');
+        if (!silent) showToast('تعذّر الاتصال بالمتجر المشترك — تحقق من الإنترنت والكود', 'error');
+      }
+    }
+
+    function switchToLocalMode(silent) {
+      stopCloudListeners();
+      cloudMode = false;
+      cloudReady = false;
+      pendingLocalDoc = null;
+      setCloudStatus('local', 'وضع محلي');
+      updateLastSyncUI(null);
+      updateCloudEmptyState();
+      loadState();
+      refreshAllUI();
+      if (!silent) showToast('رجعت للوضع المحلي — البيانات المعروضة الآن من هذا الجهاز', 'info');
+    }
+
+    function checkCloudEmpty() {
+      cloudEmpty = cloudMode && appState.items.length === 0 && appState.sales.length === 0 && appState.expenses.length === 0;
+      updateCloudEmptyState();
+    }
+
+    function updateCloudEmptyState() {
+      const box = document.getElementById('cloud-empty-box');
+      if (box) box.classList.toggle('hidden', !cloudEmpty);
+    }
+
+    // واجهات توافق مع باقي الكود: أي تعديل محلي يرفع المستند كاملاً (مع تأخير 1 ثانية).
+    function cloudSetDoc(collectionName, id, data) {
+      scheduleCloudSave();
+      return true;
+    }
+
+    function cloudDeleteDoc(collectionName, id) {
+      scheduleCloudSave();
+      return true;
+    }
+
+    function saveCurrencyToCloud() {
+      scheduleCloudSave();
+    }
+
+    // نسخ البيانات المحلية إلى المتجر المشترك — يدوي فقط.
+    // إذا كان المتجر المشترك فيه بيانات، نطلب تأكيداً أولاً حتى لا نمسح بيانات شريكك.
+    async function pushLocalToCloud() {
+      if (!cloudMode) { showToast('اتصل بالمتجر المشترك أولاً', 'error'); return; }
+      const source = pendingLocalDoc || { currency: appState.currency, items: appState.items, sales: appState.sales, expenses: appState.expenses };
+      const hasLocal = (source.items && source.items.length) || (source.sales && source.sales.length) || (source.expenses && source.expenses.length);
+      if (!hasLocal) { showToast('ما عندك بيانات محلية لنسخها', 'error'); return; }
+      const doPush = async () => {
+        closeConfirmModal();
+        try {
+          appState = JSON.parse(JSON.stringify(source));
+          const doc = buildCloudDoc();
+          const res = await BACKENDS[backend].write(storeId(), doc);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          lastPushedJson = JSON.stringify(doc);
+          lastAppliedJson = lastPushedJson;
+          lastSyncAt = new Date();
+          pendingLocalDoc = null;
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
+          const sel = document.getElementById('currency-select');
+          if (sel) sel.value = appState.currency;
+          checkCloudEmpty();
+          refreshAllUI();
+          updateLastSyncUI(doc);
+          showToast('تم نسخ بياناتك المحلية إلى المتجر المشترك', 'success');
+        } catch (e) {
+          console.error('push local failed:', e);
+          showToast('تعذّر النسخ إلى المتجر المشترك — تحقق من الإنترنت', 'error');
+        }
+      };
+      try {
+        const res = await BACKENDS[backend].read(storeId());
+        if (res.ok) {
+          const remote = await res.json();
+          const remoteHasData = remote && ((remote.items && remote.items.length) || (remote.sales && remote.sales.length) || (remote.expenses && remote.expenses.length));
+          if (remoteHasData) {
+            openConfirmModal('المتجر المشترك فيه بيانات', 'المتجر المشترك فيه بيانات بالفعل. نسخ بياناتك المحلية سيستبدلها كاملةً ببيانات هذا الجهاز. متأكد؟', doPush);
+            return;
+          }
+        }
+      } catch (e) { /* تابع للنسخ المباشر */ }
+      doPush();
+    }
+
+
+    // بيانات تجريبية أولية
+    function loadDemoData(showNotification = true) {
+      const today = new Date().toISOString().split('T')[0];
+      appState = {
+        currency: 'د.ع',
+        items: [
+          { id: 'itm_1', code: 'A-101', name: 'شاحن سيارة سريع 65W', buyPrice: 12000, sellPrice: 20000, initialQty: 25, archived: false },
+          { id: 'itm_2', code: 'A-102', name: 'حامل هاتف مغناطيسي للسيارة', buyPrice: 8000, sellPrice: 15000, initialQty: 18, archived: false },
+          { id: 'itm_3', code: 'A-103', name: 'منفاخ إطارات إلكتروني محمول', buyPrice: 35000, sellPrice: 55000, initialQty: 8, archived: false },
+          { id: 'itm_4', code: 'A-104', name: 'معطر سيارة فاخر (عود)', buyPrice: 5000, sellPrice: 10000, initialQty: 4, archived: false }
+        ],
+        sales: [
+          { id: 'sal_1', itemId: 'itm_1', itemName: 'شاحن سيارة سريع 65W', qty: 3, defaultPrice: 20000, actualPrice: 20000, buyPrice: 12000, date: today, note: 'زبون محل' },
+          { id: 'sal_2', itemId: 'itm_3', itemName: 'منفاخ إطارات إلكتروني محمول', qty: 2, defaultPrice: 55000, actualPrice: 50000, buyPrice: 35000, date: today, note: 'تخفيض 5 آلاف للقطعة' },
+          { id: 'sal_3', itemId: 'itm_2', itemName: 'حامل هاتف مغناطيسي للسيارة', qty: 4, defaultPrice: 15000, actualPrice: 14000, buyPrice: 8000, date: today, note: 'طلب اونلاين' }
+        ],
+        expenses: [
+          { id: 'exp_1', category: 'إعلانات وتسويق', desc: 'حملة إعلانية ممولة', amount: 25000, date: today },
+          { id: 'exp_2', category: 'تغليف ومطبوعات', desc: 'أكياس تغليف وليبلات', amount: 10000, date: today }
+        ]
+      };
+      document.getElementById('currency-select').value = appState.currency;
+      saveState();
+      if (showNotification) showToast('تم تحميل البيانات التجريبية بنجاح', 'success');
+    }
+
+    function clearAllData() {
+      appState.items = [];
+      appState.sales = [];
+      appState.expenses = [];
+      saveState();
+      closeConfirmModal();
+      showToast('تم مسح كافة البيانات بنجاح', 'info');
+    }
+
+    // ==================== دوال مساعدة (Helpers) ====================
+    function formatMoney(num) {
+      const val = Number(num) || 0;
+      return val.toLocaleString('en-US') + ' ' + appState.currency;
+    }
+
+    function changeCurrency(newCurrency) {
+      appState.currency = newCurrency;
+      saveState();
+      showToast(`تم تغيير العملة إلى (${newCurrency})`, 'info');
+    }
+
+    // حساب إحصائيات كل أيتم بناءً على المبيعات المسجلة
+    function getItemStats(item) {
+      const itemSales = appState.sales.filter(s => s.itemId === item.id);
+      const soldQty = itemSales.reduce((sum, s) => sum + Number(s.qty), 0);
+      const remainingQty = Number(item.initialQty) - soldQty;
+      const totalProfit = itemSales.reduce((sum, s) => sum + ((Number(s.actualPrice) - Number(s.buyPrice)) * Number(s.qty)), 0);
+      const totalRevenue = itemSales.reduce((sum, s) => sum + (Number(s.actualPrice) * Number(s.qty)), 0);
+      return { soldQty, remainingQty, totalProfit, totalRevenue };
+    }
+
+    // التنقل بين التبويبات
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById('tab-' + tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabId) {
+          btn.classList.add('border-royal', 'text-white');
+          btn.classList.remove('border-transparent', 'text-gray-400');
+        } else {
+          btn.classList.remove('border-royal', 'text-white');
+          btn.classList.add('border-transparent', 'text-gray-400');
+        }
+      });
+    }
+
+    // إشعارات Toast
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-charcoal text-white border-r-4 border-emerald-500',
+        error: 'bg-charcoal text-white border-r-4 border-royal',
+        info: 'bg-charcoal text-white border-r-4 border-blue-500'
+      };
+      const icons = {
+        success: 'fa-circle-check text-emerald-400',
+        error: 'fa-circle-exclamation text-royal',
+        info: 'fa-circle-info text-blue-400'
+      };
+
+      toast.className = `toast ${colors[type]} px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs sm:text-sm font-bold max-w-xs sm:max-w-sm`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type]} text-base"></i><span>${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(-20px)';
+        toast.style.transition = 'all 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // ==================== تحديث جميع واجهات النظام ====================
+    function refreshAllUI() {
+      renderDashboard();
+      populateSaleItemDropdown();
+      renderInventoryTable();
+      renderSalesTable();
+      renderExpensesTable();
+    }
+
+    // ==================== 1. منطق لوحة المتابعة (DASHBOARD) ====================
+    function renderDashboard() {
+      let currentCapital = 0;
+      let lowStockItems = [];
+      let itemsPerformance = [];
+
+      appState.items.forEach(item => {
+        if (item.archived) return;
+        const stats = getItemStats(item);
+        if (stats.remainingQty > 0) {
+          currentCapital += stats.remainingQty * Number(item.buyPrice);
+        }
+        if (stats.remainingQty <= 5) {
+          lowStockItems.push({ ...item, remainingQty: stats.remainingQty });
+        }
+        itemsPerformance.push({ ...item, ...stats });
+      });
+
+      const totalRevenue = appState.sales.reduce((sum, s) => sum + (Number(s.actualPrice) * Number(s.qty)), 0);
+      const grossProfit = appState.sales.reduce((sum, s) => sum + ((Number(s.actualPrice) - Number(s.buyPrice)) * Number(s.qty)), 0);
+      const totalExpenses = appState.expenses.reduce((sum, e) => sum + Number(e.amount), 0);
+      const netProfit = grossProfit - totalExpenses;
+
+      // تحديث البطاقات
+      document.getElementById('stat-capital').textContent = formatMoney(currentCapital);
+      document.getElementById('stat-revenue').textContent = formatMoney(totalRevenue);
+      document.getElementById('stat-sales-count').textContent = `${appState.sales.length} عملية بيع مسجلة`;
+      document.getElementById('stat-gross-profit').textContent = formatMoney(grossProfit);
+      document.getElementById('stat-expenses').textContent = formatMoney(totalExpenses);
+      
+      const netEl = document.getElementById('stat-net-profit');
+      netEl.textContent = formatMoney(netProfit);
+      netEl.className = `text-2xl font-extrabold ${netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+
+      // شارة النواقص في القائمة العلوية
+      const badge = document.getElementById('nav-low-stock-badge');
+      if (lowStockItems.length > 0) {
+        badge.textContent = lowStockItems.length;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      // عرض تنبيهات النواقص
+      const lowStockContainer = document.getElementById('dashboard-low-stock-list');
+      if (lowStockItems.length === 0) {
+        lowStockContainer.innerHTML = `<div class="text-center py-6 text-gray-400 text-xs"><i class="fa-solid fa-check-circle text-emerald-500 text-2xl mb-2 block"></i>جميع الأيتمات متوفرة بكميات جيدة!</div>`;
+      } else {
+        lowStockContainer.innerHTML = `<div class="space-y-2.5">` + lowStockItems.map(item => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 border border-gray-100">
+            <div>
+              <span class="font-bold text-xs text-charcoal block">${item.name}</span>
+              <span class="text-[11px] text-gray-400">${item.code || 'بدون كود'}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${item.remainingQty <= 0 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}">
+                ${item.remainingQty <= 0 ? 'نفد المخزون (0)' : `متبقي ${item.remainingQty} فقط`}
+              </span>
+              <button onclick="openEditModal('${item.id}')" class="text-xs bg-charcoal text-white px-2.5 py-1 rounded-lg hover:bg-royal transition" title="إضافة كمية">
+                <i class="fa-solid fa-plus"></i>
+              </button>
+            </div>
+          </div>
+        `).join('') + `</div>`;
+      }
+
+      // عرض أفضل الأيتمات ربحاً
+      const topItemsContainer = document.getElementById('dashboard-top-items-list');
+      const sortedTop = itemsPerformance.filter(i => i.soldQty > 0).sort((a, b) => b.totalProfit - a.totalProfit).slice(0, 4);
+      if (sortedTop.length === 0) {
+        topItemsContainer.innerHTML = `<div class="text-center py-6 text-gray-400 text-xs">لم يتم تسجيل مبيعات بعد لعرض الأفضل أداءً.</div>`;
+      } else {
+        topItemsContainer.innerHTML = `<div class="space-y-2.5">` + sortedTop.map((item, idx) => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 border border-gray-100">
+            <div class="flex items-center gap-2.5">
+              <span class="w-6 h-6 rounded-full bg-charcoal text-white text-xs font-bold flex items-center justify-center">${idx + 1}</span>
+              <div>
+                <span class="font-bold text-xs text-charcoal block">${item.name}</span>
+                <span class="text-[11px] text-gray-500">تم بيع ${item.soldQty} قطعة</span>
+              </div>
+            </div>
+            <span class="font-extrabold text-xs text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+              +${formatMoney(item.totalProfit)}
+            </span>
+          </div>
+        `).join('') + `</div>`;
+      }
+
+      // أحدث 5 عمليات بيع
+      const recentSalesBody = document.getElementById('dashboard-recent-sales');
+      const recentSales = [...appState.sales].reverse().slice(0, 5);
+      if (recentSales.length === 0) {
+        recentSalesBody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-gray-400 text-xs">لا توجد مبيعات مسجلة حتى الآن</td></tr>`;
+      } else {
+        recentSalesBody.innerHTML = recentSales.map(s => {
+          const total = s.actualPrice * s.qty;
+          const profit = (s.actualPrice - s.buyPrice) * s.qty;
+          return `
+            <tr class="hover:bg-gray-50">
+              <td class="py-3 px-4 text-xs text-gray-500">${s.date}</td>
+              <td class="py-3 px-4 font-bold text-charcoal">${s.itemName}</td>
+              <td class="py-3 px-4 font-bold">${s.qty}</td>
+              <td class="py-3 px-4">${formatMoney(s.actualPrice)}</td>
+              <td class="py-3 px-4 font-bold text-blue-700">${formatMoney(total)}</td>
+              <td class="py-3 px-4 font-extrabold text-emerald-600">+${formatMoney(profit)}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    // ==================== 2. منطق نقطة البيع والمبيعات (POS) ====================
+    function populateSaleItemDropdown() {
+      const select = document.getElementById('sale-item-select');
+      const currentVal = select.value;
+      select.innerHTML = `<option value="">-- اختر الأيتم من المخزون --</option>` + appState.items.filter(item => !item.archived).map(item => {
+        const stats = getItemStats(item);
+        const disabled = stats.remainingQty <= 0 ? 'disabled' : '';
+        const stockText = stats.remainingQty <= 0 ? 'نفد المخزون' : `متوفر: ${stats.remainingQty}`;
+        return `<option value="${item.id}" ${disabled}>${item.name} (${stockText} | السعر: ${formatMoney(item.sellPrice)})</option>`;
+      }).join('');
+      
+      if (currentVal) select.value = currentVal;
+    }
+
+    function onSaleItemChange() {
+      const itemId = document.getElementById('sale-item-select').value;
+      const item = appState.items.find(i => i.id === itemId);
+      const actualPriceInput = document.getElementById('sale-actual-price');
+      const qtyInput = document.getElementById('sale-qty');
+
+      if (item) {
+        const stats = getItemStats(item);
+        actualPriceInput.value = item.sellPrice;
+        qtyInput.max = stats.remainingQty;
+        if (Number(qtyInput.value) > stats.remainingQty) qtyInput.value = stats.remainingQty;
+        
+        document.getElementById('sale-stock-hint').textContent = `المتوفر بالمخزن: ${stats.remainingQty} قطعة`;
+        document.getElementById('sale-default-price-hint').textContent = `السعر الرسمي: ${formatMoney(item.sellPrice)}`;
+      } else {
+        actualPriceInput.value = '';
+        document.getElementById('sale-stock-hint').textContent = 'المتوفر بالمخزن: -';
+        document.getElementById('sale-default-price-hint').textContent = 'السعر الرسمي: -';
+      }
+      calculateSalePreview();
+    }
+
+    function calculateSalePreview() {
+      const itemId = document.getElementById('sale-item-select').value;
+      const item = appState.items.find(i => i.id === itemId);
+      const qty = Number(document.getElementById('sale-qty').value) || 0;
+      const actualPrice = Number(document.getElementById('sale-actual-price').value) || 0;
+
+      if (!item || qty <= 0) {
+        document.getElementById('preview-total').textContent = formatMoney(0);
+        document.getElementById('preview-discount').textContent = formatMoney(0);
+        document.getElementById('preview-profit').textContent = formatMoney(0);
+        return;
+      }
+
+      const total = actualPrice * qty;
+      const discount = Math.max(0, (Number(item.sellPrice) - actualPrice) * qty);
+      const profit = (actualPrice - Number(item.buyPrice)) * qty;
+
+      document.getElementById('preview-total').textContent = formatMoney(total);
+      document.getElementById('preview-discount').textContent = discount > 0 ? `-${formatMoney(discount)}` : 'لا يوجد تخفيض';
+      
+      const profitEl = document.getElementById('preview-profit');
+      profitEl.textContent = formatMoney(profit);
+      profitEl.className = `font-extrabold ${profit >= 0 ? 'text-emerald-600' : 'text-red-600'}`;
+    }
+
+    function handleSaleSubmit(e) {
+      e.preventDefault();
+      const itemId = document.getElementById('sale-item-select').value;
+      const item = appState.items.find(i => i.id === itemId);
+      if (!item) return showToast('يرجى اختيار أيتم صحيح', 'error');
+
+      const qty = Number(document.getElementById('sale-qty').value);
+      const actualPrice = Number(document.getElementById('sale-actual-price').value);
+      const note = document.getElementById('sale-note').value.trim();
+      const date = document.getElementById('sale-date').value;
+
+      const stats = getItemStats(item);
+      if (qty <= 0 || qty > stats.remainingQty) {
+        return showToast(`الكمية غير متوفرة! المتاح بالمخزن: ${stats.remainingQty} فقط`, 'error');
+      }
+
+      const newSale = {
+        id: 'sal_' + Date.now(),
+        itemId: item.id,
+        itemName: item.name,
+        qty: qty,
+        defaultPrice: Number(item.sellPrice),
+        actualPrice: actualPrice,
+        buyPrice: Number(item.buyPrice),
+        date: date,
+        note: note,
+        addedBy: getDisplayName()
+      };
+
+      appState.sales.push(newSale);
+      if (cloudMode && cloudReady) { const { id, ...rest } = newSale; cloudSetDoc('sales', id, rest); }
+      saveState();
+
+      // إعادة ضبط الحقول
+      document.getElementById('sale-item-select').value = '';
+      document.getElementById('sale-qty').value = 1;
+      document.getElementById('sale-actual-price').value = '';
+      document.getElementById('sale-note').value = '';
+      onSaleItemChange();
+
+      showToast('تم تسجيل عملية البيع وتحديث المخزون والأرباح!', 'success');
+    }
+
+    function renderSalesTable() {
+      const tbody = document.getElementById('sales-table-body');
+      const query = document.getElementById('sales-search').value.toLowerCase();
+
+      const filtered = [...appState.sales].reverse().filter(s => 
+        s.itemName.toLowerCase().includes(query) || (s.note && s.note.toLowerCase().includes(query))
+      );
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="11" class="text-center py-8 text-gray-400 text-xs">لا توجد عمليات بيع مطابقة</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(s => {
+        const discountPerUnit = s.defaultPrice - s.actualPrice;
+        const totalDiscount = discountPerUnit * s.qty;
+        const totalAmount = s.actualPrice * s.qty;
+        const profit = (s.actualPrice - s.buyPrice) * s.qty;
+
+        return `
+          <tr class="hover:bg-gray-50 transition">
+            <td class="py-3 px-4 text-xs text-gray-500 whitespace-nowrap">${s.date}</td>
+            <td class="py-3 px-4 font-bold text-charcoal">${s.itemName}</td>
+            <td class="py-3 px-4 font-bold text-center">${s.qty}</td>
+            <td class="py-3 px-4 text-gray-500">${formatMoney(s.defaultPrice)}</td>
+            <td class="py-3 px-4 font-bold text-charcoal">${formatMoney(s.actualPrice)}</td>
+            <td class="py-3 px-4">
+              ${totalDiscount > 0 
+                ? `<span class="bg-amber-100 text-amber-800 text-xs font-bold px-2 py-0.5 rounded">-${formatMoney(totalDiscount)}</span>` 
+                : totalDiscount < 0 
+                  ? `<span class="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-0.5 rounded">+${formatMoney(Math.abs(totalDiscount))}</span>`
+                  : `<span class="text-gray-400 text-xs">-</span>`
+              }
+            </td>
+            <td class="py-3 px-4 font-bold text-blue-700">${formatMoney(totalAmount)}</td>
+            <td class="py-3 px-4 font-extrabold ${profit >= 0 ? 'text-emerald-600' : 'text-red-600'}">
+              ${profit >= 0 ? '+' : ''}${formatMoney(profit)}
+            </td>
+            <td class="py-3 px-4 text-xs text-gray-500">${s.note || '-'}</td>
+            <td class="py-3 px-4 text-xs font-bold text-gray-600">${escapeHtml(s.addedBy || '—')}</td>
+            <td class="py-3 px-4 text-center">
+              <button onclick="openConfirmModal('إلغاء عملية البيع', 'هل تريد حذف هذه البيعة؟ سيتم إرجاع الكمية (${s.qty}) تلقائياً إلى المخزون.', () => deleteSale('${s.id}'))" class="text-red-500 hover:text-red-700 p-1.5 rounded-lg hover:bg-red-50 transition" title="حذف وإرجاع للمخزون">
+                <i class="fa-solid fa-rotate-left"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function deleteSale(saleId) {
+      appState.sales = appState.sales.filter(s => s.id !== saleId);
+      if (cloudMode && cloudReady) cloudDeleteDoc('sales', saleId);
+      saveState();
+      closeConfirmModal();
+      showToast('تم إلغاء عملية البيع وإرجاع الكمية للمخزون', 'info');
+    }
+
+    // ==================== 3. منطق إدارة المخزون والأيتمات ====================
+    function handleAddItem(e) {
+      e.preventDefault();
+      const code = document.getElementById('item-code').value.trim();
+      const name = document.getElementById('item-name').value.trim();
+      const buyPrice = Number(document.getElementById('item-buy-price').value);
+      const sellPrice = Number(document.getElementById('item-sell-price').value);
+      const initialQty = Number(document.getElementById('item-qty').value);
+
+      const newItem = {
+        id: 'itm_' + Date.now(),
+        code: code || `ITM-${appState.items.length + 1}`,
+        name,
+        buyPrice,
+        sellPrice,
+        initialQty,
+        archived: false
+      };
+
+      appState.items.push(newItem);
+      if (cloudMode && cloudReady) { const { id, ...rest } = newItem; cloudSetDoc('items', id, rest); }
+      saveState();
+      e.target.reset();
+      showToast(`تمت إضافة "${name}" إلى المخزون بنجاح`, 'success');
+    }
+
+    function renderInventoryTable() {
+      const tbody = document.getElementById('inventory-table-body');
+      const query = document.getElementById('inventory-search').value.toLowerCase();
+      const filter = document.getElementById('inventory-filter').value;
+
+      document.getElementById('inventory-count-badge').textContent = `${appState.items.filter(i => !i.archived).length} أيتم`;
+
+      const filtered = appState.items.filter(item => {
+        const stats = getItemStats(item);
+        const matchesSearch = item.name.toLowerCase().includes(query) || (item.code && item.code.toLowerCase().includes(query));
+        if (!matchesSearch) return false;
+
+        if (filter === 'archived') return !!item.archived;
+        if (item.archived) return false;
+        if (filter === 'available') return stats.remainingQty > 5;
+        if (filter === 'low') return stats.remainingQty > 0 && stats.remainingQty <= 5;
+        if (filter === 'out') return stats.remainingQty <= 0;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="11" class="text-center py-8 text-gray-400 text-xs">لا توجد أيتمات مطابقة للبحث</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(item => {
+        const stats = getItemStats(item);
+        const unitProfit = item.sellPrice - item.buyPrice;
+        
+        let statusBadge = '';
+        if (item.archived) {
+          statusBadge = `<span class="bg-gray-200 text-gray-600 text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap">مؤرشف</span>`;
+        } else if (stats.remainingQty <= 0) {
+          statusBadge = `<span class="bg-red-100 text-red-700 text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap">نفد المخزون</span>`;
+        } else if (stats.remainingQty <= 5) {
+          statusBadge = `<span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap">كمية قليلة</span>`;
+        } else {
+          statusBadge = `<span class="bg-emerald-100 text-emerald-700 text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap">متوفر</span>`;
+        }
+
+        return `
+          <tr class="hover:bg-gray-50 transition">
+            <td class="py-3.5 px-4 text-xs font-mono text-gray-500">${item.code || '-'}</td>
+            <td class="py-3.5 px-4 font-bold text-charcoal">${item.name}</td>
+            <td class="py-3.5 px-4 text-gray-600">${formatMoney(item.buyPrice)}</td>
+            <td class="py-3.5 px-4 font-bold text-charcoal">${formatMoney(item.sellPrice)}</td>
+            <td class="py-3.5 px-4 text-emerald-600 font-semibold">${formatMoney(unitProfit)}</td>
+            <td class="py-3.5 px-4 text-center font-semibold">${item.initialQty}</td>
+            <td class="py-3.5 px-4 text-center font-bold text-blue-600">${stats.soldQty}</td>
+            <td class="py-3.5 px-4 text-center font-extrabold text-base ${stats.remainingQty <= 5 ? 'text-royal' : 'text-charcoal'}">${stats.remainingQty}</td>
+            <td class="py-3.5 px-4">${statusBadge}</td>
+            <td class="py-3.5 px-4 font-extrabold text-emerald-600">${formatMoney(stats.totalProfit)}</td>
+            <td class="py-3.5 px-4 text-center whitespace-nowrap">
+              ${item.archived
+                ? `<button onclick="unarchiveItem('${item.id}')" class="text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg transition" title="إعادة من الأرشيف">
+                    <i class="fa-solid fa-rotate-left"></i>
+                  </button>
+                  <button onclick="openConfirmModal('حذف الأيتم المؤرشف', 'هذا الأيتم مؤرشف. حذفه نهائياً سيحذف سجله فقط — سجل المبيعات المرتبط به يبقى محفوظاً باسم الأيتم. متأكد؟', () => deleteItem('${item.id}'))" class="text-red-500 hover:bg-red-50 p-2 rounded-lg transition" title="حذف نهائي">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>`
+                : `<button onclick="openEditModal('${item.id}')" class="text-blue-600 hover:bg-blue-50 p-2 rounded-lg transition" title="تعديل / إضافة كمية">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                  </button>
+                  <button onclick="requestDeleteItem('${item.id}')" class="text-red-500 hover:bg-red-50 p-2 rounded-lg transition" title="حذف">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>`}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openEditModal(itemId) {
+      const item = appState.items.find(i => i.id === itemId);
+      if (!item) return;
+
+      document.getElementById('edit-item-id').value = item.id;
+      document.getElementById('edit-item-name').value = item.name;
+      document.getElementById('edit-item-buy').value = item.buyPrice;
+      document.getElementById('edit-item-sell').value = item.sellPrice;
+      document.getElementById('edit-item-add-qty').value = 0;
+
+      const modal = document.getElementById('edit-item-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEditModal() {
+      const modal = document.getElementById('edit-item-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handleEditItemSave(e) {
+      e.preventDefault();
+      const id = document.getElementById('edit-item-id').value;
+      const item = appState.items.find(i => i.id === id);
+      if (!item) return;
+
+      item.name = document.getElementById('edit-item-name').value.trim();
+      item.buyPrice = Number(document.getElementById('edit-item-buy').value);
+      item.sellPrice = Number(document.getElementById('edit-item-sell').value);
+      
+      const addedQty = Number(document.getElementById('edit-item-add-qty').value) || 0;
+      if (addedQty > 0) {
+        item.initialQty = Number(item.initialQty) + addedQty;
+      }
+
+      if (cloudMode && cloudReady) { const { id, ...rest } = item; cloudSetDoc('items', id, rest); }
+      saveState();
+      closeEditModal();
+      showToast(addedQty > 0 ? `تم تحديث الأيتم وإضافة ${addedQty} قطعة للمخزون` : 'تم حفظ التعديلات بنجاح', 'success');
+    }
+
+    // إصلاح خطأ النسخة الأصلية: حذف أيتم عنده مبيعات كان يترك المبيعات يتيمة
+    // (تظهر في السجل بلا أيتم، وتختفي من حسابات المخزون). الآن نمنع الحذف ونقترح الأرشفة.
+    function requestDeleteItem(itemId) {
+      const item = appState.items.find(i => i.id === itemId);
+      if (!item) return;
+      const relatedSales = appState.sales.filter(s => s.itemId === itemId);
+      if (relatedSales.length > 0) {
+        const totalQty = relatedSales.reduce((sum, s) => sum + Number(s.qty), 0);
+        openConfirmModal(
+          'لا يمكن حذف هذا الأيتم',
+          'الأيتم "' + item.name + '" عنده ' + relatedSales.length + ' عملية بيع (' + totalQty + ' قطعة). حذفه سيكسر سجل المبيعات. اضغط "نعم" لأرشفته بدل الحذف: يختفي من نقطة البيع والمخزون النشط، لكن سجل مبيعاته وأرباحه يبقى محفوظاً.',
+          () => archiveItem(itemId)
+        );
+        // غيّر نص زر التأكيد لهذه الحالة فقط
+        const yesBtn = document.getElementById('confirm-yes-btn');
+        if (yesBtn) yesBtn.textContent = 'نعم، أرشفه بدل الحذف';
+        return;
+      }
+      openConfirmModal('حذف الأيتم', 'هل أنت متأكد من حذف (' + item.name + ') من قائمة المخزون؟', () => deleteItem(itemId));
+    }
+
+    function archiveItem(itemId) {
+      const item = appState.items.find(i => i.id === itemId);
+      if (!item) { closeConfirmModal(); return; }
+      item.archived = true;
+      if (cloudMode && cloudReady) { const { id, ...rest } = item; cloudSetDoc('items', id, rest); }
+      saveState();
+      closeConfirmModal();
+      const yesBtn = document.getElementById('confirm-yes-btn');
+      if (yesBtn) yesBtn.textContent = 'نعم، متأكد';
+      showToast('تم أرشفة الأيتم — سجل مبيعاته باقي محفوظ', 'info');
+    }
+
+    function unarchiveItem(itemId) {
+      const item = appState.items.find(i => i.id === itemId);
+      if (!item) return;
+      item.archived = false;
+      if (cloudMode && cloudReady) { const { id, ...rest } = item; cloudSetDoc('items', id, rest); }
+      saveState();
+      showToast('تمت إعادة الأيتم من الأرشيف', 'success');
+    }
+
+    function deleteItem(itemId) {
+      const relatedSales = appState.sales.filter(s => s.itemId === itemId);
+      if (relatedSales.length > 0) {
+        closeConfirmModal();
+        showToast('لا يمكن حذف أيتم عنده مبيعات — استخدم الأرشفة بدلاً من ذلك', 'error');
+        return;
+      }
+      appState.items = appState.items.filter(i => i.id !== itemId);
+      if (cloudMode && cloudReady) cloudDeleteDoc('items', itemId);
+      saveState();
+      closeConfirmModal();
+      const yesBtn = document.getElementById('confirm-yes-btn');
+      if (yesBtn) yesBtn.textContent = 'نعم، متأكد';
+      showToast('تم حذف الأيتم من المخزون', 'info');
+    }
+
+    // ==================== 4. منطق المصروفات (EXPENSES) ====================
+    function handleAddExpense(e) {
+      e.preventDefault();
+      const category = document.getElementById('expense-category').value;
+      const desc = document.getElementById('expense-desc').value.trim();
+      const amount = Number(document.getElementById('expense-amount').value);
+      const date = document.getElementById('expense-date').value;
+
+      const newExpense = {
+        id: 'exp_' + Date.now(),
+        category,
+        desc,
+        amount,
+        date,
+        addedBy: getDisplayName()
+      };
+      appState.expenses.push(newExpense);
+      if (cloudMode && cloudReady) { const { id, ...rest } = newExpense; cloudSetDoc('expenses', id, rest); }
+
+      saveState();
+      document.getElementById('expense-desc').value = '';
+      document.getElementById('expense-amount').value = '';
+      showToast('تم تسجيل المصروف وخصمه من صافي الربح', 'success');
+    }
+
+    function renderExpensesTable() {
+      const tbody = document.getElementById('expenses-table-body');
+      const total = appState.expenses.reduce((sum, e) => sum + Number(e.amount), 0);
+      document.getElementById('expenses-table-total').textContent = formatMoney(total);
+
+      if (appState.expenses.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-gray-400 text-xs">لا توجد مصروفات مسجلة</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = [...appState.expenses].reverse().map(exp => `
+        <tr class="hover:bg-gray-50 transition">
+          <td class="py-3.5 px-4 text-xs text-gray-500">${exp.date}</td>
+          <td class="py-3.5 px-4"><span class="bg-gray-100 text-charcoal text-xs font-bold px-2.5 py-1 rounded-lg">${exp.category}</span></td>
+          <td class="py-3.5 px-4 font-semibold text-charcoal">${exp.desc}</td>
+          <td class="py-3.5 px-4 font-extrabold text-amber-700">${formatMoney(exp.amount)}</td>
+          <td class="py-3.5 px-4 text-xs font-bold text-gray-600">${escapeHtml(exp.addedBy || '—')}</td>
+          <td class="py-3.5 px-4 text-center">
+            <button onclick="openConfirmModal('حذف المصروف', 'هل تريد حذف هذا المصروف؟', () => deleteExpense('${exp.id}'))" class="text-red-500 hover:bg-red-50 p-1.5 rounded-lg transition">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function deleteExpense(expId) {
+      appState.expenses = appState.expenses.filter(e => e.id !== expId);
+      if (cloudMode && cloudReady) cloudDeleteDoc('expenses', expId);
+      saveState();
+      closeConfirmModal();
+      showToast('تم حذف المصروف', 'info');
+    }
+
+    // ==================== 5. التصدير والنسخ الاحتياطي ====================
+    function exportToCSV(type) {
+      let csvContent = '\uFEFF'; // BOM لدعم اللغة العربية في Excel
+      let filename = '';
+
+      if (type === 'inventory') {
+        filename = `المخزون_والارباح_${new Date().toISOString().split('T')[0]}.csv`;
+        csvContent += 'الكود,اسم الايتم,سعر الشراء,سعر البيع الافتراضي,الكمية المشتراة,الكمية المباعة,الكمية المتبقية,اجمالي الارباح\n';
+        appState.items.forEach(item => {
+          const stats = getItemStats(item);
+          csvContent += `"${item.code}","${item.name}",${item.buyPrice},${item.sellPrice},${item.initialQty},${stats.soldQty},${stats.remainingQty},${stats.totalProfit}\n`;
+        });
+      } else {
+        filename = `سجل_المبيعات_${new Date().toISOString().split('T')[0]}.csv`;
+        csvContent += 'التاريخ,الايتم,الكمية,السعر الرسمي,سعر البيع الفعلي,قيمة التخفيض,اجمالي الفاتورة,صافي الربح,ملاحظات,اضافها\n';
+        appState.sales.forEach(s => {
+          const discount = (s.defaultPrice - s.actualPrice) * s.qty;
+          const total = s.actualPrice * s.qty;
+          const profit = (s.actualPrice - s.buyPrice) * s.qty;
+          csvContent += `"${s.date}","${s.itemName}",${s.qty},${s.defaultPrice},${s.actualPrice},${discount},${total},${profit},"${s.note || ''}","${s.addedBy || ''}"\n`;
+        });
+      }
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = filename;
+      link.click();
+      showToast('تم تصدير ملف Excel بنجاح', 'success');
+    }
+
+    function exportJSON() {
+      const dataStr = JSON.stringify(appState, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `نسخة_احتياطية_المخزون_${new Date().toISOString().split('T')[0]}.json`;
+      link.click();
+      showToast('تم تحميل النسخة الاحتياطية بنجاح', 'success');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (imported && Array.isArray(imported.items) && Array.isArray(imported.sales)) {
+            appState = imported;
+            document.getElementById('currency-select').value = appState.currency || 'د.ع';
+            saveState();
+            showToast('تمت استعادة النسخة الاحتياطية بنجاح!', 'success');
+          } else {
+            showToast('ملف النسخة الاحتياطية غير صالح!', 'error');
+          }
+        } catch (err) {
+          showToast('حدث خطأ أثناء قراءة الملف', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    // ==================== نافذة التأكيد المخصصة ====================
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      confirmCallback = onConfirm;
+
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      confirmCallback = null;
+      const yesBtn = document.getElementById('confirm-yes-btn');
+      if (yesBtn) yesBtn.textContent = 'نعم، متأكد';
+    }
+
+    document.getElementById('confirm-yes-btn').addEventListener('click', () => {
+      if (typeof confirmCallback === 'function') {
+        confirmCallback();
+      }
+    });
+  </script>
+</body>
+</html>
